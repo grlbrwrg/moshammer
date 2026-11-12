@@ -1,0 +1,104 @@
+schema_version = 1
+
+[app]
+link_open_mode = "in_app"
+lock_enabled = true
+lock_timeout_seconds = 60
+voice_defaults_v2 = true
+
+[zellij_actions]
+new_tab = [{ ctrl = true, key = "t" }, { key = "n" }]
+scroll_mode = { ctrl = true, key = "s" }
+scroll_page_down = { key = "page_down" }
+scroll_page_up = { key = "page_up" }
+tab_next = [{ ctrl = true, key = "t" }, { key = "l" }, { ctrl = true, key = "t" }]
+tab_prev = [{ ctrl = true, key = "t" }, { key = "h" }, { ctrl = true, key = "t" }]
+
+[[gesture_maps]]
+id = "default"
+name = "Default"
+swipe_left = { zellij = "tab_next" }
+swipe_right = { zellij = "tab_prev" }
+two_finger_swipe_left = { switch_session = "next" }
+two_finger_swipe_right = { switch_session = "prev" }
+
+[[keybars]]
+id = "claude-zellij"
+name = "Claude Code + Zellij"
+
+[[keybars.pages]]
+buttons = [
+  { action = { key = "esc" }, label = "Esc" },
+  { action = { key = "tab" }, label = "Tab" },
+  { action = { modifier = "ctrl" }, label = "Ctrl" },
+  { action = { modifier = "alt" }, label = "Alt" },
+  { action = { key = ":" }, label = ":" },
+  { action = { key = "/" }, label = "/" },
+  { action = "dpad", label = "Arrows", symbol = "dpad" },
+  { action = { enter = true, text = "/clear" }, label = "/clear⏎" },
+  { action = { zellij = "tab_prev" }, label = "◀ Tab" },
+  { action = { zellij = "tab_next" }, label = "Tab ▶" },
+  { action = "paste", label = "Paste", symbol = "doc.on.clipboard" },
+  { action = "voice", label = "Mic", symbol = "mic" },
+]
+name = "Main"
+
+[[keybars.pages]]
+buttons = [
+  { action = { zellij = "scroll_mode" }, label = "Scroll" },
+  { action = { zellij = "scroll_page_up" }, label = "PgUp" },
+  { action = { zellij = "scroll_page_down" }, label = "PgDn" },
+  { action = { zellij = "new_tab" }, label = "New tab" },
+  { action = "open_session_picker", label = "Sessions" },
+  { action = { ctrl = true, key = "c" }, label = "^C" },
+  { action = "voice_language_toggle", label = "DE/EN" },
+]
+name = "Zellij"
+
+[[menus]]
+id = "default"
+items = [
+  "sessions", "session_list", "hosts", "divider", "select_text", "divider", "debug_hud",
+  "scroll_mode", "divider", "appearance", "text_larger", "text_smaller",
+  "save_size_to_theme", "divider", "reconnect", "retry_mosh", "close_session",
+]
+name = "Default"
+
+[[themes]]
+background = "#282a36"
+cursor = "#f8f8f2"
+font_family = "Menlo"
+font_size = 13.0
+foreground = "#f8f8f2"
+id = "dracula"
+name = "Dracula"
+palette = [
+  "#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
+  "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff",
+]
+
+[[themes]]
+background = "#002b36"
+cursor = "#93a1a1"
+font_family = "Menlo"
+font_size = 13.0
+foreground = "#839496"
+id = "solarized-dark"
+name = "Solarized Dark"
+palette = [
+  "#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5",
+  "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3",
+]
+
+[[themes]]
+background = "#fdf6e3"
+cursor = "#586e75"
+font_family = "Menlo"
+font_size = 13.0
+foreground = "#657b83"
+id = "solarized-light"
+name = "Solarized Light"
+palette = [
+  "#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5",
+  "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3",
+]

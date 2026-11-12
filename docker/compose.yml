@@ -1,0 +1,34 @@
+# Moshammer local test server (TEST ONLY — committed keys, password "tester").
+#
+#   docker compose -f docker/compose.yml up -d --build
+#   podman-compose -f docker/compose.yml up -d --build
+#
+# Ports bind on ALL host interfaces so the iPhone can reach it over the LAN.
+# Mosh: run `mosh-server new -p 61001:61011 ...` so the server picks a port
+# inside the 1:1-mapped range. See docker/README.md.
+#
+# Overrides (environment variables):
+#   MOSHAMMER_SSH_PORT    host TCP port for SSH          (default 2222)
+#   MOSHAMMER_MOSH_PORTS  UDP range, mapped 1:1 "A-B"    (default 61001-61011)
+
+name: moshammer
+
+services:
+  testserver:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: moshammer-testserver:local
+    container_name: moshammer-testserver
+    hostname: moshammer-test
+    ports:
+      - "${MOSHAMMER_SSH_PORT:-2222}:22/tcp"
+      - "${MOSHAMMER_MOSH_PORTS:-61001-61011}:${MOSHAMMER_MOSH_PORTS:-61001-61011}/udp"
+    cap_add:
+      # Lets tests shape traffic inside the container: `tc qdisc ... netem`.
+      - NET_ADMIN
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/22"]
+      interval: 5s
+      timeout: 3s
+      retries: 10

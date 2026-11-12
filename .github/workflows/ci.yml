@@ -1,0 +1,130 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    name: Linux (swift build + test)
+    runs-on: ubuntu-24.04
+    container: swift:6.4.2-noble
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Swift version
+        run: swift --version
+
+      - name: Cache libghostty-vt archives
+        id: ghostty-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            Vendor/ghostty-vt/linux-x86_64
+          key: ghostty-vt-linux-${{ hashFiles('Scripts/fetch-ghostty-vt.sh') }}
+
+      - name: Build libghostty-vt (Linux archive, needs Zig 0.17)
+        if: steps.ghostty-cache.outputs.cache-hit != 'true'
+        run: |
+          apt-get update && apt-get install -y --no-install-recommends curl xz-utils unzip ca-certificates
+          curl -fsSLO https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig-x86_64-linux-0.17.1.tar.xz" | sha256sum -c -
+          mkdir -p "$HOME/.local/zig-0.17.1"
+          tar -xJf zig-x86_64-linux-0.17.1.tar.xz -C "$HOME/.local/zig-0.17.1" --strip-components=1
+          ZIG="$HOME/.local/zig-0.17.1/zig" Scripts/fetch-ghostty-vt.sh --linux-only
+
+      - name: Build
+        run: swift build
+
+      - name: Test
+        run: swift test
+
+      - name: Share libghostty-vt archive with later jobs
+        uses: actions/upload-artifact@v4
+        with:
+          name: ghostty-vt-linux
+          path: Vendor/ghostty-vt/linux-x86_64/libghostty-vt.a
+          retention-days: 1
+
+  interop:
+    name: Linux interop (SSH + Mosh against test server)
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      # The actions/cache entry written inside the swift container is not
+      # visible to this host job, so the archive comes over as an artifact.
+      - name: Fetch libghostty-vt archive from the linux job
+        uses: actions/download-artifact@v4
+        with:
+          name: ghostty-vt-linux
+          path: Vendor/ghostty-vt/linux-x86_64
+
+      - name: Start test server
+        run: docker compose -f docker/compose.yml up -d --build --wait
+
+      # Zellij's first start in a fresh container is slow (it sets up its plugins) and it
+      # drops clients that attach meanwhile. Do that start here, not inside a test.
+      - name: Warm up Zellij
+        run: |
+          docker exec -u tester -e HOME=/home/tester -e TERM=xterm-256color moshammer-testserver sh -c '
+            script -qec "timeout 40 zellij attach -c warmup" /dev/null >/dev/null 2>&1
+            zellij kill-session warmup >/dev/null 2>&1
+            zellij delete-session --force warmup >/dev/null 2>&1
+            ls "$HOME/.cache/zellij" || true'
+
+      - name: Interop tests
+        run: |
+          docker run --rm --network host -v "$PWD:/work" -w /work \
+            -e MOSHAMMER_INTEROP=1 swift:6.4.2-noble \
+            swift test --no-parallel --filter 'TransportTests|MoshKitTests|SessionKitTests'
+
+      - name: Stop test server
+        if: always()
+        run: docker compose -f docker/compose.yml down
+
+  macos-app:
+    # UNVERIFIED (M0): never run yet. Manual trigger only (private repo,
+    # macOS minutes are expensive). Builds the MoshammerApp library target for
+    # a generic iOS device with Xcode; it does not produce a signed .app (xtool
+    # does that on Linux).
+    name: macOS (build app target for iOS, unverified)
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 27.x
+        run: |
+          ls -d /Applications/Xcode*.app
+          # Prefer Xcode 27.1 (the SDK xtool uses locally); else the last 27.x.
+          XCODE=""
+          for x in /Applications/Xcode_27*.app; do
+            if [ -d "$x" ]; then XCODE="$x"; fi
+          done
+          if [ -d /Applications/Xcode_27.1.app ]; then XCODE=/Applications/Xcode_27.1.app; fi
+          if [ -z "$XCODE" ]; then
+            echo "::error::No Xcode 27.x found on this runner image"
+            exit 1
+          fi
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+
+      - name: Build MoshammerApp for iOS (unsigned)
+        run: |
+          xcodebuild build \
+            -scheme MoshammerApp \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath DerivedData \
+            -skipPackagePluginValidation \
+            -skipMacroValidation \
+            CODE_SIGNING_ALLOWED=NO

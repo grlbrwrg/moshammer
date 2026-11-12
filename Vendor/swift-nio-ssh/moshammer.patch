@@ -1,0 +1,139 @@
+diff -ruN "a/Sources/NIOSSH/Keys And Signatures/NIOSSHPrivateKey.swift" "b/Sources/NIOSSH/Keys And Signatures/NIOSSHPrivateKey.swift"
+--- "a/Sources/NIOSSH/Keys And Signatures/NIOSSHPrivateKey.swift"	2026-11-10 12:06:09.499021761 +0100
++++ "b/Sources/NIOSSH/Keys And Signatures/NIOSSHPrivateKey.swift"	2026-11-10 12:06:09.504919063 +0100
+@@ -52,6 +52,13 @@
+         self.backingKey = .ecdsaP521(key)
+     }
+ 
++    // MOSHAMMER PATCH (see ../../../MOSHAMMER_PATCH.md): external signer.
++    /// Creates a private key whose signing operation is delegated to `signer`.
++    /// Usable for client user authentication only (not as a host key).
++    public init(externalSigner signer: any NIOSSHExternalSigner) {
++        self.backingKey = .external(signer)
++    }
++
+     #if canImport(Darwin)
+     public init(secureEnclaveP256Key key: SecureEnclave.P256.Signing.PrivateKey) {
+         self.backingKey = .secureEnclaveP256(key)
+@@ -69,6 +76,8 @@
+             return ["ecdsa-sha2-nistp384"]
+         case .ecdsaP521:
+             return ["ecdsa-sha2-nistp521"]
++        case .external(let signer):
++            return [Substring(String(signer.publicKey.keyPrefix))]
+         #if canImport(Darwin)
+         case .secureEnclaveP256:
+             return ["ecdsa-sha2-nistp256"]
+@@ -84,6 +93,7 @@
+         case ecdsaP256(P256.Signing.PrivateKey)
+         case ecdsaP384(P384.Signing.PrivateKey)
+         case ecdsaP521(P521.Signing.PrivateKey)
++        case external(any NIOSSHExternalSigner)
+ 
+         #if canImport(Darwin)
+         case secureEnclaveP256(SecureEnclave.P256.Signing.PrivateKey)
+@@ -114,6 +124,9 @@
+                 try key.signature(for: ptr)
+             }
+             return NIOSSHSignature(backingSignature: .ecdsaP521(signature))
++        case .external(let signer):
++            // External signers sign user-auth payloads only; they cannot act as host keys.
++            throw NIOSSHError.unknownSignature(algorithm: String(signer.publicKey.keyPrefix))
+ 
+         #if canImport(Darwin)
+         case .secureEnclaveP256(let key):
+@@ -139,6 +152,25 @@
+         case .ecdsaP521(let key):
+             let signature = try key.signature(for: payload.bytes.readableBytesView)
+             return NIOSSHSignature(backingSignature: .ecdsaP521(signature))
++        case .external(let signer):
++            let raw = try signer.sign(payload: payload.bytes)
++            let prefix = signer.publicKey.keyPrefix
++            if prefix.elementsEqual(NIOSSHPublicKey.ed25519PublicKeyPrefix) {
++                return NIOSSHSignature(backingSignature: .ed25519(.byteBuffer(raw)))
++            } else if prefix.elementsEqual(NIOSSHPublicKey.ecdsaP256PublicKeyPrefix) {
++                return NIOSSHSignature(
++                    backingSignature: .ecdsaP256(try .init(rawRepresentation: raw.readableBytesView))
++                )
++            } else if prefix.elementsEqual(NIOSSHPublicKey.ecdsaP384PublicKeyPrefix) {
++                return NIOSSHSignature(
++                    backingSignature: .ecdsaP384(try .init(rawRepresentation: raw.readableBytesView))
++                )
++            } else if prefix.elementsEqual(NIOSSHPublicKey.ecdsaP521PublicKeyPrefix) {
++                return NIOSSHSignature(
++                    backingSignature: .ecdsaP521(try .init(rawRepresentation: raw.readableBytesView))
++                )
++            }
++            throw NIOSSHError.unknownSignature(algorithm: String(prefix))
+         #if canImport(Darwin)
+         case .secureEnclaveP256(let key):
+             let signature = try key.signature(for: payload.bytes.readableBytesView)
+@@ -160,6 +192,8 @@
+             return NIOSSHPublicKey(backingKey: .ecdsaP384(privateKey.publicKey))
+         case .ecdsaP521(let privateKey):
+             return NIOSSHPublicKey(backingKey: .ecdsaP521(privateKey.publicKey))
++        case .external(let signer):
++            return signer.publicKey
+         #if canImport(Darwin)
+         case .secureEnclaveP256(let privateKey):
+             return NIOSSHPublicKey(backingKey: .ecdsaP256(privateKey.publicKey))
+@@ -167,3 +201,19 @@
+         }
+     }
+ }
++
++// MOSHAMMER PATCH (see ../../../MOSHAMMER_PATCH.md): external signer.
++/// A signer for a private key that NIOSSH cannot hold directly (Secure Enclave, Keychain, agent).
++///
++/// Same shape as `NIOSSHExternalSigner` in apple/swift-nio-ssh PR #220, so that this patch can be
++/// dropped if that PR is merged.
++public protocol NIOSSHExternalSigner: Sendable {
++    /// The public key matching the private key that signs.
++    var publicKey: NIOSSHPublicKey { get }
++
++    /// Signs the SSH user-auth payload (RFC 4252 §7). Called on the channel's event loop.
++    ///
++    /// Returns the raw signature: 64 bytes for Ed25519, raw `r || s` for ECDSA (the
++    /// `rawRepresentation` of swift-crypto / CryptoKit `ECDSASignature`).
++    func sign(payload: ByteBuffer) throws -> ByteBuffer
++}
+diff -ruN a/Sources/NIOSSH/MoshammerKeepAlive.swift b/Sources/NIOSSH/MoshammerKeepAlive.swift
+--- a/Sources/NIOSSH/MoshammerKeepAlive.swift	1970-01-01 01:00:00.000000000 +0100
++++ b/Sources/NIOSSH/MoshammerKeepAlive.swift	2026-11-10 12:06:09.506038638 +0100
+@@ -0,0 +1,36 @@
++// MOSHAMMER PATCH (see ../../MOSHAMMER_PATCH.md): keepalive. Not part of upstream swift-nio-ssh.
++// Licensed under Apache License v2.0, like the rest of this module.
++
++import NIOCore
++
++extension NIOSSHHandler {
++    /// Sends an OpenSSH-style `keepalive@openssh.com` global request with `want-reply`.
++    ///
++    /// This function is **not** thread-safe: it may only be called from on the channel.
++    ///
++    /// `promise` succeeds when the peer answers at all: RFC 4254 §4 requires
++    /// `SSH_MSG_REQUEST_FAILURE` for unknown requests, which is the normal answer and proves the
++    /// peer is alive. It fails if the request cannot be sent or the connection goes away.
++    public func sendKeepAliveRequest(promise: EventLoopPromise<Void>?) {
++        guard let channel = self.channel else {
++            promise?.fail(ChannelError.ioOnClosedChannel)
++            return
++        }
++        let reply = channel.eventLoop.makePromise(of: ByteBuffer?.self)
++        reply.futureResult.whenComplete { result in
++            switch result {
++            case .success:
++                promise?.succeed(())
++            case .failure(let error as NIOSSHError) where error.type == .globalRequestRefused:
++                promise?.succeed(())
++            case .failure(let error):
++                promise?.fail(error)
++            }
++        }
++        let message = SSHMessage.GlobalRequestMessage(
++            wantReply: true,
++            type: .unknown("keepalive@openssh.com", channel.allocator.buffer(capacity: 0))
++        )
++        self.sendGlobalRequestMessage(message, promise: reply)
++    }
++}

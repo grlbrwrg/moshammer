@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Partial Info.plist. xtool generates the bundle defaults (identifier, executable,
+  MinimumOSVersion from Package.swift, ...) and merges these keys on top, ours winning.
+-->
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>Moshammer</string>
+	<key>CFBundleShortVersionString</key>
+	<string>0.1.0</string>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>UILaunchScreen</key>
+	<dict>
+		<key>UIImageName</key>
+		<string>LaunchSplash</string>
+		<key>UIImageRespectsSafeAreaInsets</key>
+		<false/>
+	</dict>
+	<key>UIDeviceFamily</key>
+	<array>
+		<integer>1</integer>
+	</array>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Moshammer connects to the SSH and Mosh servers you set up, including ones on your local network.</string>
+	<!--
+	  Export compliance (docs/security-audit.md, "Export compliance"). The app encrypts,
+	  and not only through iOS: SSH (swift-nio-ssh on swift-crypto/BoringSSL and CryptoKit)
+	  and Mosh (our AES-128-OCB3). `true` is the conservative value: App Store Connect
+	  then asks for the export-compliance answers or documents before a build can be
+	  tested or released, so nothing ships on an unexamined "exempt" claim. Whether an
+	  exemption applies is the maintainer's decision at the first TestFlight upload; if it does,
+	  this becomes `false`.
+	-->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<true/>
+	<!-- Lets CADisplayLink run above 60 Hz on ProMotion iPhones (terminal rendering). -->
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<!--
+	  config.toml lives in the app's Documents folder. These two keys show that folder in
+	  the Files app (On My iPhone > Moshammer), so the file can be edited by hand.
+	-->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+	<!--
+	  Voice input (M8, ADR 0012). Recognition runs on the device (SpeechAnalyzer). The app
+	  asks for the microphone only; the speech-recognition string is here so that iOS can
+	  show its own prompt, should a system version require that permission for on-device
+	  recognition (without the string that would end the app).
+	-->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Moshammer uses the microphone to dictate text into the terminal. Speech is recognised on this iPhone; audio is never stored or sent anywhere.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Moshammer turns your speech into text for the terminal on this iPhone. Nothing is sent to a server.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Moshammer uses Face ID to unlock the app and protect your SSH keys and connections.</string>
+</dict>
+</plist>

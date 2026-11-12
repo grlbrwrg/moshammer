@@ -1,0 +1,158 @@
+# Moshammer config, schema v1. Comments are dropped when the settings UI saves this file
+# (the previous file is kept as config.toml.bak).
+schema_version = 1
+
+[app]
+lock_timeout_seconds = 300      # Face ID again after 5 minutes in the background; 0 = always
+link_open_mode = "in_app"       # in_app | system | copy
+default_profile = "devbox"
+voice_defaults_v2 = true        # written by the app; without it, voice mode "review" becomes "auto_send" once
+
+# Named Zellij key bindings (Zellij 0.45.1 defaults). Actions refer to them as { zellij = "name" }.
+[zellij_actions]
+tab_prev = [{ key = "t", ctrl = true }, { key = "h" }, { key = "t", ctrl = true }]
+tab_next = [{ key = "t", ctrl = true }, { key = "l" }, { key = "t", ctrl = true }]
+new_tab = [{ key = "t", ctrl = true }, { key = "n" }]
+scroll_mode = { key = "s", ctrl = true }
+scroll_page_up = { key = "page_up" }
+scroll_page_down = { key = "page_down" }
+
+[[profiles]]
+id = "devbox"                   # stable id: letters, digits, - and _
+name = "Dev box"
+host = "dev.example.com"
+port = 22
+user = "alice"
+transport = "mosh"              # ssh | mosh
+ssh_key = "ed25519-main"        # key id in the app's key store; omit for password auth
+startup_command = "zellij attach -c devbox"   # "" = plain shell
+keybar = "claude-zellij"
+gestures = "default"
+theme = "dracula"
+menu = "compact"                # a [[menus]] id; omit for the default menu
+clipboard_osc52 = "ask"         # allow | ask | deny
+paste_confirm_multiline = true
+
+[profiles.scroll]
+mode = "wheel"                  # wheel | keys | scrollback
+pixels_per_step = 20.0
+acceleration = 1.5
+
+[profiles.voice]
+language = "de"                 # de | en
+mode = "auto_send_enter"        # auto_send | auto_send_enter | review
+activation = "push_to_talk"     # toggle | push_to_talk
+
+[profiles.mosh]
+server_command = "/usr/local/bin/mosh-server"
+prediction = "always"           # adaptive | always | never: typed characters before the host confirms them
+udp_port_range = [60001, 60010]
+locale = "de_DE.UTF-8"
+
+[[profiles]]
+id = "pi"
+name = "Raspberry Pi"
+host = "10.0.0.5"
+port = 2222
+user = "pi"
+transport = "ssh"
+startup_command = ""
+keybar = "claude-zellij"
+gestures = "default"
+theme = "solarized-light"
+clipboard_osc52 = "deny"
+paste_confirm_multiline = false
+
+[profiles.scroll]
+mode = "keys"
+pixels_per_step = 30.0
+acceleration = 1.0
+up = { key = "page_up" }
+down = { key = "page_down" }
+
+[[keybars]]
+id = "claude-zellij"
+name = "Claude Code + Zellij"
+
+[[keybars.pages]]
+name = "Main"
+buttons = [
+  { label = "Esc", action = { key = "esc" } },
+  { label = "Tab", action = { key = "tab" } },
+  { label = "Ctrl", action = { modifier = "ctrl" } },
+  { label = "Alt", action = { modifier = "alt" } },
+  { label = ":", action = { key = ":" } },
+  { label = "/", action = { key = "/" } },
+  { label = "Arrows", symbol = "dpad", action = "dpad" },   # the four arrow keys, in a pad above the bar
+  { label = "/clear⏎", action = { text = "/clear", enter = true } },
+  { label = "◀ Tab", action = { zellij = "tab_prev" } },
+  { label = "Tab ▶", action = { zellij = "tab_next" } },
+  { label = "Paste", symbol = "doc.on.clipboard", action = "paste" },   # SF Symbol instead of text
+  { label = "Mic", symbol = "mic", action = "voice" },
+]
+
+[[keybars.pages]]
+name = "More"
+buttons = [
+  { label = "Scroll", action = { zellij = "scroll_mode" } },
+  { label = "Sessions", action = "open_session_picker" },
+  { label = "^C", action = { key = "c", ctrl = true } },
+  { label = "ESC [A", action = { text = "\u001b[A" } },
+  { label = "y⏎ slow", action = { sequence = [{ text = "y" }, { key = "enter" }], delay_ms = 50 } },
+  { label = "Session 1", action = { switch_session = 1 } },
+  { label = "DE/EN", action = "voice_language_toggle" },
+  { label = "Menu", symbol = "ellipsis", action = "open_menu" },   # opens the ⋯ menu (for a hidden button)
+]
+
+[[gesture_maps]]
+id = "default"
+name = "Default"
+swipe_left = { zellij = "tab_next" }
+swipe_right = { zellij = "tab_prev" }
+two_finger_swipe_left = { switch_session = "next" }
+two_finger_swipe_right = { switch_session = "prev" }
+two_finger_tap = "open_session_picker"
+long_press = "paste"
+
+# The terminal's ⋯ menu. A host without `menu` uses the menu with the id "default",
+# or the built-in default menu when the file has none.
+[[menus]]
+id = "compact"
+name = "Compact"
+button_position = "top_left"    # top_right | top_left | bottom_right | bottom_left | hidden
+button_opacity = 0.3            # 0.2–1.0 while idle; fully opaque while the menu is open
+button_style = "minimal"        # floating | minimal
+items = [
+  "sessions", "session_list", "hosts", "divider",          # built-in items, by name
+  { label = "git status", symbol = "terminal", action = { text = "git status", enter = true } },
+  { label = "Zellij", symbol = "square.split.2x1", items = [{ label = "New tab", action = { zellij = "new_tab" } }, { label = "Scroll mode", symbol = "scroll", action = { zellij = "scroll_mode" } }, "paste"] },
+  "divider",
+  "select_text", "scroll_mode", "appearance", "divider",
+  "reconnect", "retry_mosh", "close_session",
+]
+
+[[themes]]
+id = "dracula"
+name = "Dracula"
+font_family = "Menlo"
+font_size = 13
+foreground = "#f8f8f2"
+background = "#282a36"
+cursor = "#f8f8f2"
+palette = [
+  "#21222c", "#ff5555", "#50fa7b", "#f1fa8c", "#bd93f9", "#ff79c6", "#8be9fd", "#f8f8f2",
+  "#6272a4", "#ff6e6e", "#69ff94", "#ffffa5", "#d6acff", "#ff92df", "#a4ffff", "#ffffff",
+]
+
+[[themes]]
+id = "solarized-light"
+name = "Solarized Light"
+font_family = "Menlo"
+font_size = 14.5
+foreground = "#657b83"
+background = "#fdf6e3"
+cursor = "#586e75"
+palette = [
+  "#073642", "#dc322f", "#859900", "#b58900", "#268bd2", "#d33682", "#2aa198", "#eee8d5",
+  "#002b36", "#cb4b16", "#586e75", "#657b83", "#839496", "#6c71c4", "#93a1a1", "#fdf6e3",
+]

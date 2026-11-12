@@ -1,0 +1,214 @@
+#if canImport(UIKit)
+import MoshammerConfig
+import SwiftUI
+import Transport
+
+/// The settings screen: general options, the app lock, the lists that hosts choose from (key
+/// bars, gesture maps, themes, Zellij actions), import/export, security and the config file.
+/// Everything is read from and written to `config.toml` (ADR 0013).
+struct SettingsView: View {
+    @ObservedObject var app: AppModel
+    @ObservedObject private var lock: AppLockController
+    @ObservedObject private var sync: ConfigSyncController
+
+    init(app: AppModel) {
+        self.app = app
+        self.lock = app.lock
+        self.sync = app.sync
+    }
+
+    private static let timeouts: [(seconds: Int, label: String)] = [
+        (0, "Immediately"), (60, "After 1 minute"), (300, "After 5 minutes"), (900, "After 15 minutes"),
+        (3600, "After 1 hour"),
+    ]
+
+    private var version: String { AppModel.versionText }
+
+    private var lockEnabled: Binding<Bool> {
+        Binding(
+            get: { app.configuration.app.lockEnabled },
+            set: { value in
+                var new = app.configuration
+                new.app.lockEnabled = value
+                app.apply(new)
+            })
+    }
+
+    /// The choices of the output frame rate, with a hand-written value among them.
+    private static func outputRates(including current: Int) -> [Int] {
+        Array(Set([15, 20, 30, 60, 120, current])).sorted()
+    }
+
+    private var lockTimeout: Binding<Int> {
+        Binding(
+            get: { app.configuration.app.lockTimeoutSeconds },
+            set: { value in
+                var new = app.configuration
+                new.app.lockTimeoutSeconds = value
+                app.apply(new)
+            })
+    }
+
+    /// A binding to one `[app]` setting; a change is saved at once.
+    private func appSetting<Value>(_ keyPath: WritableKeyPath<AppSettings, Value>) -> Binding<Value> {
+        Binding(
+            get: { app.configuration.app[keyPath: keyPath] },
+            set: { value in
+                var new = app.configuration
+                new.app[keyPath: keyPath] = value
+                app.apply(new)
+            })
+    }
+
+    private var generalSection: some View {
+        Section {
+            Picker("Links open", selection: appSetting(\.linkOpenMode)) {
+                Text("In the app").tag(LinkOpenMode.inApp)
+                Text("In the browser").tag(LinkOpenMode.system)
+                Text("Copy only").tag(LinkOpenMode.copy)
+            }
+            Picker("Default host", selection: appSetting(\.defaultProfile)) {
+                Text("None").tag(String?.none)
+                ForEach(app.configuration.profiles) { profile in
+                    Text(profile.name).tag(String?.some(profile.id))
+                }
+            }
+            Toggle("Key bar haptics", isOn: appSetting(\.keybarHaptics))
+            Picker("Output frame rate", selection: appSetting(\.outputFPS)) {
+                ForEach(Self.outputRates(including: app.configuration.app.outputFPS), id: \.self) { rate in
+                    Text(rate >= 120 ? "No limit" : "\(rate) per second").tag(rate)
+                }
+            }
+        } header: {
+            Text("General")
+        } footer: {
+            Text("A tap on a link in the terminal opens http, https and mailto links only. The default host is saved in config.toml; opening it at launch comes in a later build. Haptics: a light tap for every key of the key bar. Output frame rate: how often streaming output is redrawn; lower saves battery, typing and scrolling are not limited.")
+        }
+    }
+
+    private var customiseSection: some View {
+        Section {
+            NavigationLink(value: HomeRoute.appearance(.list(.keyBar))) {
+                LabeledContent("Key bars", value: "\(app.configuration.keyBars.count)")
+            }
+            NavigationLink(value: HomeRoute.appearance(.list(.menu))) {
+                LabeledContent("Menus", value: app.configuration.menus.isEmpty ? "Built-in" : "\(app.configuration.menus.count)")
+            }
+            NavigationLink(value: HomeRoute.appearance(.list(.gestureMap))) {
+                LabeledContent("Gesture maps", value: "\(app.configuration.gestureMaps.count)")
+            }
+            NavigationLink(value: HomeRoute.appearance(.list(.theme))) {
+                LabeledContent("Themes", value: "\(app.configuration.themes.count)")
+            }
+            NavigationLink(value: HomeRoute.appearance(.zellijActions)) {
+                LabeledContent("Zellij actions", value: "\(app.configuration.zellijActions.count)")
+            }
+            NavigationLink("Import and export", value: HomeRoute.appearance(.importExport))
+        } header: {
+            Text("Keys, gestures, appearance")
+        } footer: {
+            Text("Each host picks its key bar, gesture map and theme in the host editor, which also has the scroll settings. Sessions that are already open keep their key bar and gestures; a saved theme shows at once.")
+        }
+    }
+
+    var body: some View {
+        Form {
+            generalSection
+            customiseSection
+            Section {
+                Toggle("Lock the app", isOn: lockEnabled)
+                Picker("Lock when in the background", selection: lockTimeout) {
+                    ForEach(Self.timeouts, id: \.seconds) { option in
+                        Text(option.label).tag(option.seconds)
+                    }
+                    let current = app.configuration.app.lockTimeoutSeconds
+                    if !Self.timeouts.contains(where: { $0.seconds == current }) {
+                        Text("After \(current) seconds").tag(current)
+                    }
+                }
+                .disabled(!app.configuration.app.lockEnabled)
+            } header: {
+                Text("App lock")
+            } footer: {
+                if lock.authenticationAvailable {
+                    Text(
+                        "Asks for Face ID (or the passcode) when the app opens, and when it returns from the background after this time. Connections are not closed by the lock."
+                    )
+                } else {
+                    Text(
+                        "This iPhone has no passcode, so the app cannot be locked. Set a passcode in the Settings app to use the lock."
+                    )
+                    .foregroundStyle(Color.warningText)
+                }
+            }
+
+            Section("Security") {
+                NavigationLink(value: HomeRoute.keys) {
+                    LabeledContent("Keys", value: "\(app.keys.count)")
+                }
+                NavigationLink("Known hosts", value: HomeRoute.knownHosts)
+            }
+
+            Section {
+                LabeledContent("File", value: "config.toml")
+                Button("Reveal in Files") {
+                    // Opens the Files app at the app's folder. If iOS ignores the link, the
+                    // folder is under On My iPhone › Moshammer.
+                    if let url = URL(string: "shareddocuments://" + app.configDirectory.path(percentEncoded: true)) {
+                        UIApplication.shared.open(url)
+                    }
+                }
+                Button("Reload config file") { app.reloadConfig() }
+                NavigationLink(value: HomeRoute.appearance(.configSync)) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text("Config sync")
+                            if sync.needsAttention {
+                                Image(systemName: "exclamationmark.circle.fill")
+                                    .foregroundStyle(Color.warningText)
+                                    .accessibilityLabel("Needs review")
+                            }
+                        }
+                        Text(sync.statusLine)
+                            .font(.footnote)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                }
+                if app.isReadOnly {
+                    Label("Defaults are open; config.toml has errors and is not written.", systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Color.warningText)
+                }
+            } header: {
+                Text("Config file")
+            } footer: {
+                Text(
+                    "All settings live in config.toml, in the Files app under On My iPhone › Moshammer. You can edit it by hand; the app loads it again when it comes to the foreground. Saving from the app rewrites the file (comments are lost) and keeps the previous one as config.toml.bak. A copy is kept in the Keychain and survives reinstalling the app (Import and export). Config sync, off by default, keeps the file on one of your hosts as well, so that a coding agent there can edit it."
+                )
+            }
+
+            if !app.configWarnings.isEmpty {
+                Section("Config warnings") {
+                    ForEach(Array(app.configWarnings.enumerated()), id: \.offset) { _, issue in
+                        ConfigIssueRow(issue: issue)
+                    }
+                }
+            }
+
+            Section {
+                LabeledContent("Version", value: version)
+                NavigationLink("Licenses") { LicensesView() }
+                Button("Copy start timings") { UIPasteboard.general.string = ConnectTrace.shared.report }
+            } header: {
+                Text("About")
+            } footer: {
+                Text(
+                    "Moshammer has no analytics and no crash reporting. It connects to your hosts, and nothing else; iOS downloads a speech model from Apple when you ask for one. Start timings: when the steps of bringing sessions back happened since the app was started (step names and milliseconds, nothing else), for finding a slow start."
+                )
+            }
+        }
+        .navigationTitle("Settings")
+    }
+}
+#endif

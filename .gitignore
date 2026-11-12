@@ -1,0 +1,10 @@
+.build/
+xtool/
+*.ipa
+*.xcodeproj
+.swiftpm/
+DerivedData/
+.DS_Store
+*.p8
+*.pem
+.bsp/

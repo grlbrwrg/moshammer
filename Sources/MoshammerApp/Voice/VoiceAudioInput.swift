@@ -1,0 +1,202 @@
+#if canImport(UIKit) && canImport(Speech)
+import AVFoundation
+import Speech
+import Synchronization
+
+/// The microphone level for the overlay's meter: written on the audio tap's thread, read
+/// by a timer on the main thread. No actor hop per buffer.
+final class VoiceLevelMeter: Sendable {
+    private let value = Mutex<Float>(0)
+
+    /// 0 (silence) … 1 (loud).
+    var level: Float { value.withLock { $0 } }
+
+    func set(_ level: Float) {
+        value.withLock { $0 = level }
+    }
+}
+
+enum VoiceAudioError: Error, LocalizedError {
+    case noInput
+    case converter
+
+    var errorDescription: String? {
+        switch self {
+        case .noInput: "No microphone input is available."
+        case .converter: "The microphone's audio format could not be converted."
+        }
+    }
+}
+
+/// The microphone side of a dictation: audio session, `AVAudioEngine` input tap, conversion
+/// to the recogniser's format, and the hand-over into its input stream.
+///
+/// ## Threads
+/// Not main-actor: activating an audio session and starting an engine can block for a
+/// noticeable time. Every method runs on `queue` (serial), so a `start` and the `stop`
+/// that follows it always run in that order, also when the dictation is cancelled while
+/// it starts. The tap block runs on an audio thread of the engine; it touches only the
+/// `TapProcessor` it captured.
+///
+/// ## Audio session (ADR 0012)
+/// `.record` / `.measurement`, no Bluetooth-microphone option: the built-in microphone
+/// (or a wired headset) is used, AirPods stay in their high-quality playback profile.
+/// Recording pauses other apps' audio; deactivating with `notifyOthersOnDeactivation`
+/// lets it resume.
+final class VoiceAudioInput: @unchecked Sendable {
+    private static let queue = DispatchQueue(label: "voice.audio", qos: .userInitiated)
+
+    // All state below is touched on `queue` only.
+    private var engine: AVAudioEngine?
+    private var tapInstalled = false
+    private var sessionActive = false
+    private var stopped = false
+
+    let meter = VoiceLevelMeter()
+
+    /// Opens the microphone and feeds `continuation` with buffers in `format`.
+    func start(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) async throws {
+        try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
+            Self.queue.async {
+                do {
+                    try self.startOnQueue(format: format, continuation: continuation)
+                    done.resume()
+                } catch {
+                    self.stopOnQueue()
+                    done.resume(throwing: error)
+                }
+            }
+        }
+    }
+
+    /// Closes the microphone and gives the audio session back. Safe to call more than once
+    /// and before `start` has run (which then does nothing).
+    func stop() async {
+        await withCheckedContinuation { (done: CheckedContinuation<Void, Never>) in
+            Self.queue.async {
+                self.stopOnQueue()
+                done.resume()
+            }
+        }
+    }
+
+    /// Whether the engine is still running (it stops itself when the audio route's
+    /// configuration changes).
+    func isRunning() async -> Bool {
+        await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
+            Self.queue.async { done.resume(returning: self.engine?.isRunning ?? false) }
+        }
+    }
+
+    private func startOnQueue(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) throws {
+        guard !stopped else { throw CancellationError() }
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.record, mode: .measurement, options: [])
+        // The start/stop cue is a haptic; without this, haptics are muted while recording.
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        try session.setActive(true, options: [])
+        sessionActive = true
+
+        // Created after the session is active, so the input node has the route's format.
+        let engine = AVAudioEngine()
+        self.engine = engine
+        let input = engine.inputNode
+        let inputFormat = input.outputFormat(forBus: 0)
+        guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw VoiceAudioError.noInput }
+        let processor = try TapProcessor(from: inputFormat, to: format, continuation: continuation, meter: meter)
+        input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: Self.tapBlock(processor))
+        tapInstalled = true
+        engine.prepare()
+        try engine.start()
+    }
+
+    /// Built in a nonisolated static context: the block must not inherit any actor, it is
+    /// called on an audio thread.
+    private static func tapBlock(_ processor: TapProcessor) -> AVAudioNodeTapBlock {
+        { buffer, _ in processor.process(buffer) }
+    }
+
+    private func stopOnQueue() {
+        stopped = true
+        if let engine {
+            if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+            if engine.isRunning { engine.stop() }
+        }
+        tapInstalled = false
+        engine = nil
+        meter.set(0)
+        if sessionActive {
+            sessionActive = false
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        }
+    }
+}
+
+/// Runs on the engine's tap thread: level, format conversion, hand-over.
+///
+/// The input stream is bounded (see `VoiceRecognizer`): if the recogniser falls behind,
+/// buffers are dropped there instead of piling up.
+private final class TapProcessor: @unchecked Sendable {
+    private let converter: AVAudioConverter?
+    private let outputFormat: AVAudioFormat
+    private let continuation: AsyncStream<AnalyzerInput>.Continuation
+    private let meter: VoiceLevelMeter
+
+    init(
+        from inputFormat: AVAudioFormat, to outputFormat: AVAudioFormat,
+        continuation: AsyncStream<AnalyzerInput>.Continuation, meter: VoiceLevelMeter
+    ) throws {
+        self.outputFormat = outputFormat
+        self.continuation = continuation
+        self.meter = meter
+        if inputFormat == outputFormat {
+            converter = nil
+        } else {
+            guard let converter = AVAudioConverter(from: inputFormat, to: outputFormat) else {
+                throw VoiceAudioError.converter
+            }
+            // No priming: the first samples are slightly worse, but the stream's timing
+            // does not drift from the source (as in Apple's SpeechAnalyzer sample).
+            converter.primeMethod = .none
+            self.converter = converter
+        }
+    }
+
+    func process(_ buffer: AVAudioPCMBuffer) {
+        meter.set(Self.level(of: buffer))
+        guard let converted = convert(buffer), converted.frameLength > 0 else { return }
+        continuation.yield(AnalyzerInput(buffer: converted))
+    }
+
+    private func convert(_ buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let converter else { return buffer }
+        let ratio = outputFormat.sampleRate / buffer.format.sampleRate
+        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 16
+        guard let output = AVAudioPCMBuffer(pcmFormat: outputFormat, frameCapacity: capacity) else { return nil }
+        var consumed = false
+        var error: NSError?
+        let status = converter.convert(to: output, error: &error) { _, inputStatus in
+            if consumed {
+                inputStatus.pointee = .noDataNow
+                return nil
+            }
+            consumed = true
+            inputStatus.pointee = .haveData
+            return buffer
+        }
+        return status == .error ? nil : output
+    }
+
+    /// RMS of the first channel, mapped from −50…−10 dBFS to 0…1.
+    private static func level(of buffer: AVAudioPCMBuffer) -> Float {
+        guard let channels = buffer.floatChannelData, buffer.frameLength > 0 else { return 0 }
+        let samples = UnsafeBufferPointer(start: channels[0], count: Int(buffer.frameLength))
+        var sum: Float = 0
+        for sample in samples { sum += sample * sample }
+        let rms = (sum / Float(samples.count)).squareRoot()
+        guard rms > 0 else { return 0 }
+        let decibels = 20 * log10(rms)
+        return min(max((decibels + 50) / 40, 0), 1)
+    }
+}
+#endif

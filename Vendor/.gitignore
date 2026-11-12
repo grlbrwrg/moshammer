@@ -1,0 +1,6 @@
+# Fetched or built by Scripts/fetch-ghostty-vt.sh; see docs/ghostty-vt.md.
+# Headers (Sources/CGhosttyVT/include/ghostty) and LICENSES are committed.
+/ghostty-vt/.cache/
+/ghostty-vt/*/*.a
+/ghostty-vt/*/.stamp
+!/ghostty-vt/LICENSES/.stamp
