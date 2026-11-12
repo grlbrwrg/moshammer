@@ -1,0 +1,37 @@
+# Privacy
+
+Moshammer collects no data. There are no accounts, no analytics, no crash reporting and no
+advertising, and the app makes no network connections other than the SSH and Mosh
+connections you set up yourself.
+
+## What stays on your iPhone
+
+- **Keys and passwords.** SSH private keys, passwords you chose to save, and the keys of
+  running Mosh sessions are stored in the iOS Keychain on the device.
+- **Configuration.** Hosts, key bars, gestures, themes and other settings are in
+  `config.toml` in the app's Documents folder, which you can see in the Files app. A copy
+  is kept in the Keychain so that it survives deleting the app.
+- **Known hosts.** The host keys of servers you connected to.
+
+Terminal content is shown and then gone: it is not written to disk or to any log.
+
+## What leaves your iPhone, and where it goes
+
+- **Your terminal sessions** go to the hosts you connect to, encrypted by SSH or Mosh.
+- **Config sync** (off unless you turn it on) copies `config.toml` to and from a file on a
+  host you choose, over SSH.
+- **The clipboard.** A remote program can ask to put text on the clipboard; you are asked,
+  per host. Remote programs can never read your clipboard.
+
+Nothing is sent to the developer or to any third party.
+
+## Permissions
+
+- **Local network:** to reach servers on your own network.
+- **Microphone and speech recognition:** for voice input. Speech is recognised on the
+  iPhone; audio is not stored and not sent anywhere.
+- **Face ID:** for the optional app lock.
+
+## Contact
+
+Questions about privacy: open an issue in the project's repository.

@@ -1,29 +1,39 @@
 # Moshammer
 
-A native iPhone SSH + Mosh terminal for driving coding agents (Claude Code etc.) inside Zellij. Developed on Linux and built for iOS with [xtool](https://github.com/xtool-org/xtool). Plan: `docs/history/PLAN.md`. Decisions: `docs/decisions/`.
+A native iPhone terminal for SSH and Mosh, tuned for driving coding agents (Claude Code and
+the like) inside Zellij from a phone.
 
-## Prerequisites
+<!-- Screenshots: docs/screenshots/README.md lists the shots to take. -->
 
-- Linux with Swift 6.4 (e.g. via swiftly: `. ~/.local/share/swiftly/env.sh`)
-- For the iOS app: xtool, a one-time `xtool setup` with Xcode 27.1's `.xip`, and an iPhone on iOS 26+ in Developer Mode. Full steps: `docs/MANUAL_TESTS.md` (M0).
-- For the test server: docker or podman with compose.
+## What it does
 
-## Commands
+- **SSH and Mosh.** Mosh sessions survive network changes, a suspended app and an app that
+  iOS ended; they are picked up again where they were. Mosh is an independent
+  implementation (see below), with predictive local echo.
+- **Made for Zellij and coding agents.** A configurable key bar, gestures, scroll modes and
+  a terminal menu that send what Zellij and the agent expect; several live sessions with a
+  switcher; a Zellij session picker.
+- **Voice input.** Dictate a prompt into the terminal; speech is recognised on the phone.
+- **Keys stay on the phone.** Ed25519 keys in the Keychain or P-256 keys in the Secure Enclave, optional app
+  lock with Face ID, host keys trusted on first use with a hard stop on a mismatch.
+- **One config file.** Everything is TOML (`config.toml`, visible in the Files app). The
+  settings screens read and write the same file, and it can be synced with a file on a host.
+- **Nothing phones home.** No analytics, no accounts, no network calls other than your own
+  SSH and Mosh connections. See [`docs/PRIVACY.md`](docs/PRIVACY.md).
 
-```sh
-swift build                                # build all packages (app sources are skipped on Linux)
-swift test                                 # run unit tests
-docker compose -f docker/compose.yml up -d # start the SSH/Mosh test server
-xtool dev                                  # build, sign and install the app on a USB-connected iPhone
-```
+## Getting it
 
-## Layout
+Moshammer is not on the App Store yet. Until it is, it can be built and installed from
+source; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
-- `Sources/MoshammerApp` — the iOS app (SwiftUI/UIKit, `#if canImport(UIKit)`)
-- `Sources/TerminalCore`, `Transport`, `MoshKit`, `MoshammerConfig`, `KeyStore` — platform-independent packages, tested on Linux
-- `docs/config.md` — the config file; `docs/config-agent-guide.md` — the instructions the app copies for a coding agent that edits the config on a host (generated, ADR 0017)
-- `xtool.yml`, `Support/Info.plist` — bundle ID and Info.plist keys for xtool
-- `.github/workflows/ci.yml` — Linux build + test on every push; macOS app build on manual trigger
+## Documentation
+
+- [`docs/getting-started.md`](docs/getting-started.md): first connection, keys, Mosh on the host, Zellij
+- [`docs/config.md`](docs/config.md): the config file reference
+- [`docs/PRIVACY.md`](docs/PRIVACY.md): what the app stores and sends
+- [`SECURITY.md`](SECURITY.md): reporting a vulnerability; [`docs/security-audit.md`](docs/security-audit.md)
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): building, testing, and what contributions are welcome
+- [`docs/decisions/`](docs/decisions/): why things are the way they are; [`docs/mosh.md`](docs/mosh.md): how the Mosh implementation works
 
 ## Licence
 
