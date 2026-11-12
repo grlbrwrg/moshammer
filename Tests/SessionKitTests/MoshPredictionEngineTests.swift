@@ -144,8 +144,10 @@ import Testing
         }
     }
 
-    @Test(arguments: [(1, 30), (2, 60), (3, 60), (4, 150), (5, 150), (6, 5)] as [(UInt64, UInt64)])
-    func theEngineEndsWhereAnEngineFedTheServersOutputIs(seed: UInt64, delay: UInt64) throws {
+    /// Long and CPU-bound. It gives way regularly and its cases run one after the other,
+    /// so that tests with deadlines running beside it are not starved (they timed out in CI).
+    @Test(.serialized, arguments: [(1, 30), (2, 60), (3, 60), (4, 150), (5, 150), (6, 5)] as [(UInt64, UInt64)])
+    func theEngineEndsWhereAnEngineFedTheServersOutputIs(seed: UInt64, delay: UInt64) async throws {
         var generator = Generator(state: seed &* 104_729)
         var config = MoshCore.Config()
         config.chaffMax = 0
@@ -174,6 +176,7 @@ import Testing
 
         while now < end {
             now += 1
+            if now % 32 == 0 { await Task.yield() }
             if now < typingUntil, Int.random(in: 0..<100, using: &generator) == 0 {
                 client.userInput(Self.keys(&generator), now: now)
             }

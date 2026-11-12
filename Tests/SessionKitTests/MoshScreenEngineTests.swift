@@ -152,8 +152,10 @@ import Testing
 
     /// Step by step: after every piece of output our copy has the engine's text, cursor
     /// and soft-wrap marks.
-    @Test(arguments: [21, 22, 23, 24, 25, 26, 27, 28] as [UInt64])
-    func ourCopyReadsOutputAsTheEngineDoes(seed: UInt64) throws {
+    /// Long and CPU-bound. It gives way regularly and its cases run one after the other,
+    /// so that tests with deadlines running beside it are not starved (they timed out in CI).
+    @Test(.serialized, arguments: [21, 22, 23, 24, 25, 26, 27, 28] as [UInt64])
+    func ourCopyReadsOutputAsTheEngineDoes(seed: UInt64) async throws {
         var generator = Generator(state: seed)
         for round in 0..<20 {
             let cols = [4, 9, 20, 84][Int.random(in: 0..<4, using: &generator)]
@@ -162,6 +164,7 @@ import Testing
             var model = HostScreen(cols: cols, rows: rows)
             var history: [String] = []
             for step in 0..<120 {
+                await Task.yield()
                 let output = Self.step(cols: cols, rows: rows, &generator)
                 history.append(output.debugDescription)
                 engine.feed(output)

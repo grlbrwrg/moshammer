@@ -72,9 +72,10 @@ private let cellSizes = [(24, 51), (23, 48), (16, 34), (17, 35), (27, 57), (9, 1
 
     /// The tiling guarantee: on every cell edge a line character shows
     /// exactly the band of that arm's weight, so equal arms always meet.
-    @Test func everyLineCharacterMeetsTheCellEdgesInItsBand() throws {
+    @Test func everyLineCharacterMeetsTheCellEdgesInItsBand() async throws {
         var checked = 0
         for (width, height) in cellSizes {
+            await Task.yield()  // CPU-bound: let tests with deadlines run beside it.
             let light = BoxDrawingGeometry.lightLineWidth(cellWidth: width)
             for scalar in UInt32(0x2500)...0x257F {
                 guard let arms = BoxDrawingGeometry.arms(of: scalar) else { continue }

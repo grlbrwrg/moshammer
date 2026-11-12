@@ -29,32 +29,54 @@ struct MoshResizeInteropTests {
     /// Draws `rows - 1` numbered rows and a last row, again on every size change, and
     /// updates a counter in row 3 about 30 times per second.
     static let program = #"""
+        # What bash itself complains about goes to a file the test reports.
+        exec 2>> "$0.err"
+        # No command, process or arithmetic substitution anywhere in this program: bash 5.2 was seen to
+        # end the script with "trap: unexpected EOF while looking for matching `)'" when
+        # the WINCH trap ran while it was reading one (about one run in ten). The size
+        # goes through a file instead; a read that brings anything but two numbers is
+        # skipped (`stty` can be interrupted).
+        size() {
+          SR=
+          SC=
+          stty size > "$0.size" 2> /dev/null
+          read -r SR SC < "$0.size"
+          case "$SR$SC" in '' | *[!0-9]*) return 1 ;; esac
+          [ -n "$SR" ] && [ -n "$SC" ]
+        }
         draw() {
-          read -r R C < <(stty size)
+          size || { dirty=1; return 0; }
+          R=$SR
+          C=$SC
+          local pad width
+          ((width = C - 24))
+          printf -v pad '%*s' "$width" ''
+          pad=${pad// /=}
           printf '\033[2J\033[H'
           for ((i = 1; i < R; i++)); do
-            printf 'row %02d of %dx%d %s\r\n' "$i" "$R" "$C" "$(printf '%*s' $((C - 24)) '' | tr ' ' '=')"
+            printf 'row %02d of %dx%d %s\r\n' "$i" "$R" "$C" "$pad"
           done
-          draws=$((draws + 1))
+          ((draws += 1))
           printf 'last row %dx%d draws=%d' "$R" "$C" "$draws"
           # For the test, should the screen be wrong: what was drawn last, and for which size.
-          echo "$R $C $draws $(stty size)" > "$0.state"
+          size && echo "$R $C $draws $SR $SC" > "$0.state"
         }
         # The handler only notes the change: a signal that arrives while drawing is not
         # lost, the loop draws again with the size of that moment. It is needed: a size that
         # changes and comes back between two rounds must still cause a redraw.
         dirty=1
         draws=0
+        R=0
+        C=0
         trap 'dirty=1' WINCH
         n=0
         while :; do
           # Under load bash was seen to miss a WINCH that arrived while it drew (the pty
           # had the new size, the program never redrew): compare the size as well.
-          read -r NR NC < <(stty size)
-          if [ "$NR $NC" != "$R $C" ]; then dirty=1; fi
+          if size && [ "$SR $SC" != "$R $C" ]; then dirty=1; fi
           if [ "$dirty" = 1 ]; then dirty=0; draw; fi
-          n=$((n + 1))
-          printf '\033[3;30Htick%05d\033[1;1H' "$((n % 100000))"
+          ((n = (n + 1) % 100000))
+          printf '\033[3;30Htick%05d\033[1;1H' "$n"
           sleep 0.03
         done
         """#
@@ -179,9 +201,11 @@ struct MoshResizeInteropTests {
             guard !differences.isEmpty else { continue }
             let redraws = leg.draws.flatMap { now in drawsBefore.map { String(now - $0) } } ?? "?"
             let drawn = (try? await SSH.run("cat \"\(script).state\""))?.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines) ?? "?"
+            let complaints = (try? await SSH.run("tail -c 400 \"\(script).err\""))?.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             failures.append(
                 "\(scenario.name): \(differences.count) rows differ; the remote program redrew \(redraws) times "
-                    + "(its last draw: rows cols count, then the size now: \(drawn)); e.g. \(differences.prefix(1))")
+                    + "(its last draw: rows cols count, then the size now: \(drawn)); e.g. \(differences.prefix(1))"
+                    + (complaints.isEmpty ? "" : "; the program's stderr: \(complaints)"))
             // Start the next scenario from a correct screen: a real size change repaints.
             leg.pump.resize(cols: size.cols - 1, rows: size.rows, cellWidthPx: 8, cellHeightPx: 16)
             try await Task.sleep(for: .milliseconds(700))
@@ -288,7 +312,7 @@ struct MoshResizeInteropTests {
         let failures: [String]
         do {
             failures = try await Self.run(leg, script: script)
-            #expect(transport.isRoaming, "over Mosh, not the SSH fallback")
+            #expect(transport.isRoaming, "over Mosh, not the SSH fallback: \(String(describing: transport.fallback))")
         } catch {
             await leg.pump.close()
             await Mosh.killServers(tag)
