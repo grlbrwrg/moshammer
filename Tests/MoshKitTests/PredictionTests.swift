@@ -966,9 +966,7 @@ struct Typist {
     /// who types, edits, presses Enter and sometimes types where nothing is echoed. At
     /// every step the terminal shows what the client believes it shows; once everything
     /// is acknowledged that is the server's screen, exactly.
-    /// CPU-bound: its cases run one after the other, so that the tests with deadlines beside
-    /// it (loopback sockets) are not starved.
-    @Test(.serialized, arguments: Array(1...16) as [UInt64])
+    @Test(arguments: Array(1...16) as [UInt64])
     func theTerminalEndsWithTheServersScreenWhateverWasGuessed(seed: UInt64) throws {
         var generator = SeededGenerator(seed: seed &* 7919)
         var config = MoshCore.Config.forTests

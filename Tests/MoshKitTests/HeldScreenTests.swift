@@ -357,9 +357,7 @@ extension Pair {
     /// Random networks with real screen contents: whatever is lost, duplicated or
     /// reordered, the terminal ends up with the server's screen; and with copies of
     /// earlier states far fewer frames are of no use than without.
-    /// CPU-bound: its cases run one after the other, so that the tests with deadlines beside
-    /// it (loopback sockets) are not starved.
-    @Test(.serialized, arguments: [1, 2, 3, 4, 5, 6, 7, 8] as [UInt64])
+    @Test(arguments: [1, 2, 3, 4, 5, 6, 7, 8] as [UInt64])
     func convergesOverAnUnreliableNetworkWithScreens(seed: UInt64) throws {
         func run(_ config: MoshCore.Config) throws -> Pair {
             let (pair, typed) = try MoshCoreTests.unreliableNetwork(seed: seed, config: config, screens: true) { generator in
