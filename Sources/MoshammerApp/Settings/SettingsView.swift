@@ -1,7 +1,6 @@
 #if canImport(UIKit)
 import MoshammerConfig
 import SwiftUI
-import Transport
 
 /// The settings screen: general options, the app lock, the lists that hosts choose from (key
 /// bars, gesture maps, themes, Zellij actions), import/export, security and the config file.
@@ -199,12 +198,11 @@ struct SettingsView: View {
             Section {
                 LabeledContent("Version", value: version)
                 NavigationLink("Licenses") { LicensesView() }
-                Button("Copy start timings") { UIPasteboard.general.string = ConnectTrace.shared.report }
             } header: {
                 Text("About")
             } footer: {
                 Text(
-                    "Moshammer has no analytics and no crash reporting. It connects to your hosts, and nothing else; iOS downloads a speech model from Apple when you ask for one. Start timings: when the steps of bringing sessions back happened since the app was started (step names and milliseconds, nothing else), for finding a slow start."
+                    "Moshammer has no analytics and no crash reporting. It connects to your hosts, and nothing else; iOS downloads a speech model from Apple when you ask for one."
                 )
             }
         }

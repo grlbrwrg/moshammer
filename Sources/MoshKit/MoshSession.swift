@@ -180,8 +180,6 @@ actor MoshSession {
     private var refusals = 0
     private var lastAutomaticRebindAt: UInt64?
     private var rebinding = false
-    /// The first output was noted in `ConnectTrace`.
-    private var tracedOutput = false
 
     /// `host` must be an IP literal.
     init(
@@ -261,7 +259,6 @@ actor MoshSession {
             self.finish(.failed(failure))
             throw failure
         }
-        ConnectTrace.shared.mark("mosh socket open")
         let stream = self.inbound
         self.pumpTask = Task { [weak self] in
             for await event in stream {
@@ -348,7 +345,6 @@ actor MoshSession {
         guard self.end == nil, !self.rebinding else { return }
         self.rebinding = true
         defer { self.rebinding = false }
-        ConnectTrace.shared.mark("mosh rebind")
         // Called after a suspension before the timer noticed it: the wake probe also
         // leaves through the old socket, in case that one still works.
         _ = self.enter()
@@ -416,7 +412,6 @@ actor MoshSession {
             }
         case .sendFailed(let generation):
             guard generation == self.generation else { return }
-            ConnectTrace.shared.mark("mosh send failed")
             await self.automaticRebind()
         }
     }
@@ -473,7 +468,6 @@ actor MoshSession {
             let generation = self.generation
             let continuation = self.inboundContinuation
             for datagram in output.datagrams {
-                if !self.connected { ConnectTrace.shared.mark("mosh datagram sent") }
                 link.send(datagram) { continuation.yield(.sendFailed(generation: generation)) }
             }
         } else if !output.datagrams.isEmpty, !self.rebinding, self.end == nil {
@@ -483,16 +477,11 @@ actor MoshSession {
             Task { [weak self] in await self?.automaticRebind() }
         }
         if !output.hostBytes.isEmpty {
-            if !self.tracedOutput {
-                self.tracedOutput = true
-                ConnectTrace.shared.mark("mosh first screen")
-            }
             self.sinks.output(Data(output.hostBytes))
         }
         for event in output.events {
             switch event {
             case .connected:
-                ConnectTrace.shared.mark("mosh server heard")
                 self.connected = true
                 self.connectDeadline = nil
                 let waiters = self.connectWaiters

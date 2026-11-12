@@ -315,7 +315,6 @@ public final class SessionRuntime: Sendable {
         state.withLock { state in
             if resumes, state.machine.phase == .idle, state.machine.isRestored { state.resumingSince = time }
         }
-        ConnectTrace.shared.mark("session start")
         drive { $0.start(now: $1) }
     }
 
@@ -377,7 +376,6 @@ public final class SessionRuntime: Sendable {
     ///     the time since `backgrounded()`.
     ///   - priority: this is the session on screen; it goes first in the scheduler.
     public func foregrounded(pausedFor: Duration? = nil, priority: Bool = false) {
-        ConnectTrace.shared.mark("session foregrounded")
         let time = now()
         let pause = state.withLock { state -> Duration in
             state.suspended = false
@@ -400,7 +398,6 @@ public final class SessionRuntime: Sendable {
     }
 
     public func networkChanged(satisfied: Bool) {
-        ConnectTrace.shared.mark(satisfied ? "network up" : "network down")
         let time = now()
         state.withLock { state in
             state.networkSatisfied = satisfied
@@ -912,10 +909,8 @@ public final class SessionRuntime: Sendable {
             }
             guard await acquireSlot(stillWanted: wanted), wanted() else { return }
         }
-        ConnectTrace.shared.mark("attempt begins")
         let token = AttemptToken(generation: generation)
         let made = await factory.make(mode, size, callbacks(for: token))
-        ConnectTrace.shared.mark("transport made")
         switch made {
         case .failure(let error):
             transportChanged(.failed(error), generation: generation)
@@ -995,7 +990,6 @@ public final class SessionRuntime: Sendable {
             }
             var work: Work
             if new == .connected {
-                ConnectTrace.shared.mark("session connected")
                 state.silentSince = nil
                 state.resumingSince = nil
                 state.fallback = resumable?.fallback

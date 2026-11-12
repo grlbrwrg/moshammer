@@ -598,7 +598,7 @@ heard (`ResumeTests.theFirstDatagramIsRepeatedQuicklyUntilTheServerIsHeard`). Be
 repeat came after the 1 s of an unknown round trip and the next nudge after 1.5 s.
 
 That was not the cause of the "Resuming…" of about two seconds the maintainer saw on every cold
-start. The start timings (Settings → About → Copy start timings) showed five resume
+start. A trace of the start (a diagnostic build) showed five resume
 datagrams without an answer, then a new session: the old `mosh-server` had aborted on the
 first one. See rule P-6 under "Getting both directions back in sync".
 

@@ -145,7 +145,6 @@ final class AppModel: ObservableObject {
             MainActor.assumeIsolated { self?.reloadIfChangedOutside() }
         }
 
-        ConnectTrace.shared.mark("launch")
         sessions = SessionManager(app: self, supportDirectory: support)
         // Sessions that were live when iOS ended the app come back (ADR 0010).
         if configState == .ready { sessions.restoreIfNeeded() }

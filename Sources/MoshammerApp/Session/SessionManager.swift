@@ -424,7 +424,6 @@ final class SessionManager: ObservableObject {
     /// whose connection may have died while suspended races a new connection against a
     /// probe of the old one (`SessionRuntime`); there is no debounce on this path.
     private func appWillEnterForeground() {
-        ConnectTrace.shared.mark("will enter foreground")
         endBackgroundTask()
         suspensionTicker?.cancel()
         suspensionTicker = nil
@@ -442,7 +441,6 @@ final class SessionManager: ObservableObject {
     // MARK: Network
 
     private func pathUpdated(_ path: NetworkPathSnapshot) {
-        ConnectTrace.shared.mark(path.isSatisfied ? "path update: up" : "path update: down")
         guard let wait = pathTracker.update(path, now: .now) else { return }
         scheduleSettle(after: wait)
     }
@@ -482,7 +480,6 @@ final class SessionManager: ObservableObject {
     func restoreIfNeeded() {
         guard !didRestore else { return }
         didRestore = true
-        ConnectTrace.shared.mark("restore")
         guard let state = restoreStore.load() else {
             // Nothing to bring back: no stored Mosh snapshot has a session any more.
             let snapshots = services.snapshots

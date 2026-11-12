@@ -1580,15 +1580,3 @@ like a local terminal.
 Not verifiable on Linux: how a guess that is taken back looks on the phone's display at
 its frame rate (here it is one chunk of output per frame of the server), remote programs
 other than bash, `less`, Zellij and a modal test editor, and real cellular jitter.
-
-## Start timings (diagnosis of a slow "Resuming…")
-
-`ConnectTrace` notes when the steps of bringing sessions back happened since the app was
-started: step names and milliseconds, no hosts and no terminal content, in memory only.
-
-1. Open a Mosh session, go to the home screen and wait until iOS has ended the app (or
-   leave it closed for a long time).
-2. Open the app and wait until "Resuming…" is gone.
-3. Settings › About › **Copy start timings**, and paste the text to Claude.
-   Expected: lines such as `0 launch`, `35 session start`, `60 mosh datagram sent`,
-   `130 mosh server heard`, `210 mosh first screen`.

@@ -1,15 +1,16 @@
 # Moshammer
 
-A native iPhone terminal for SSH and Mosh, tuned for driving coding agents (Claude Code and
-the like) inside Zellij from a phone.
+A native iPhone SSH terminal, Mosh-compatible, tuned for driving coding agents (Claude Code
+and the like) inside Zellij from a phone.
 
 <!-- Screenshots: docs/screenshots/README.md lists the shots to take. -->
 
 ## What it does
 
-- **SSH and Mosh.** Mosh sessions survive network changes, a suspended app and an app that
-  iOS ended; they are picked up again where they were. Mosh is an independent
-  implementation (see below), with predictive local echo.
+- **SSH, and Mosh-compatible.** Sessions with a stock `mosh-server` survive network
+  changes, a suspended app and an app that iOS ended; they are picked up again where they
+  were. The Mosh protocol support is an independent implementation (see below), with
+  predictive local echo.
 - **Made for Zellij and coding agents.** A configurable key bar, gestures, scroll modes and
   a terminal menu that send what Zellij and the agent expect; several live sessions with a
   switcher; a Zellij session picker.
@@ -54,3 +55,6 @@ observation of the stock `mosh-server` on the wire. Where every wire rule comes 
 recorded in [`docs/mosh-provenance.md`](docs/mosh-provenance.md); the sources allowed are
 listed in [`docs/decisions/0002-mosh-own-implementation.md`](docs/decisions/0002-mosh-own-implementation.md).
 Contributions to `MoshKit` must keep to this rule.
+
+Moshammer is not affiliated with or endorsed by the Mosh project. "Mosh" is a trademark of
+its owner and is used here only to say what Moshammer is compatible with.

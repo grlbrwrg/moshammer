@@ -372,7 +372,6 @@ public final class MoshSessionTransport: ResumableTransport, LivenessProbing {
         var doubtfulSnapshot = false
 
         if let store, let key, let claim = await store.claim(key) {
-            ConnectTrace.shared.mark("snapshot read")
             let leg = legs.resume(claim.snapshot)
             await applyPrediction(to: leg)
             let (id, error) = await connectLeg(leg, preamble: Self.moshOutputPreamble)
@@ -380,7 +379,6 @@ public final class MoshSessionTransport: ResumableTransport, LivenessProbing {
                 await adoptMosh(leg, id: id, lease: claim.lease, continued: true)
                 return
             }
-            ConnectTrace.shared.mark("resume failed")
             let moshError = leg.failure ?? .ssh(error)
             let closed = storage.withLock { $0.closeRequested }
             let action: MoshSessionPolicy.ResumeFailureAction =
@@ -409,7 +407,6 @@ public final class MoshSessionTransport: ResumableTransport, LivenessProbing {
         }
         try checkNotClosed()
 
-        ConnectTrace.shared.mark("new mosh session")
         let leg = legs.bootstrap()
         await applyPrediction(to: leg)
         let (id, error) = await connectLeg(leg, preamble: Self.moshOutputPreamble)
