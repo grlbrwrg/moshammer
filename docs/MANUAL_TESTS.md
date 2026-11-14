@@ -1606,7 +1606,7 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
    after a tap. "Start" stays disabled until that is done.
 4. 📱 Look at the list.
    Expected: one section "<host name> · work" with the two Claude Code panes, each with
-   tab name and title, both ticked; the shell pane is not listed. Each shows "Spoken name"
+   tab name and title, neither ticked ("Start" is greyed out until one is); the shell pane is not listed. Each shows "Spoken name"
    (`backend`, `frontend`), a voice picker and a play button. (A Zellij session without a
    Claude Code: "No Claude Code is running in the Zellij session …".)
 5. 📱 Untick both agents.
@@ -1705,6 +1705,9 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     Expected: the whole sentence is sent, in one message; the microphone closes about 2 s
     after you stop, not while you speak. In silence the window still ends after 5 s with
     "No reply.".
+23e. 📱 Settings → Walking mode → Speaking speed: choose "1.5 ×", start a new walk.
+    Expected: read-outs and the app's own words are clearly faster and still easy to
+    follow; "Normal" is the pace of before. `walking_speech_rate = 1.5` is in config.toml.
 
 ### D. Read back
 

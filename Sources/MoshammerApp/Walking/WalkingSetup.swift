@@ -222,7 +222,7 @@ final class WalkingSetup: ObservableObject {
                 return
             }
             groups[index].host = host
-            groups[index].rows = followable.map { Row(pane: $0, isChosen: true, name: "") }
+            groups[index].rows = followable.map { Row(pane: $0, isChosen: false, name: "") }
             groups[index].state = .listed
             proposeNames()
         } catch {

@@ -77,6 +77,8 @@ public enum ConfigSchema {
                       "Offers walking mode: what Claude Code says in Zellij panes is read aloud and answered by voice (ADR 0023, 0024)."),
                 Field("walking_read_back", "boolean", default: "\(app.walkingReadBack)",
                       "In walking mode, repeats a spoken message before it is sent; \"cancel\" or the headphone button drops it."),
+                Field("walking_speech_rate", "number", default: "1",
+                      "How fast walking mode speaks, as a multiple of the normal pace; 0.5 to 2."),
                 Field("walking_voices", "table", default: "none", "Voices for walking mode: [app.walking_voices]."),
             ]),
             Table(header: "[app.walking_voices]", path: ["app", "walking_voices"],

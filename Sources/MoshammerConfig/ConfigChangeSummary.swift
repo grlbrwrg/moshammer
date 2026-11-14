@@ -550,6 +550,7 @@ private enum ChangeBuilder {
         f.field("output_fps", o.outputFPS, n.outputFPS) { "\($0)" }
         f.field("walking_mode", o.walkingMode, n.walkingMode) { "\($0)" }
         f.field("walking_read_back", o.walkingReadBack, n.walkingReadBack) { "\($0)" }
+        f.field("walking_speech_rate", o.walkingSpeechRate, n.walkingSpeechRate) { "\($0)" }
         for key in Set(o.walkingVoices.keys).union(n.walkingVoices.keys).sorted() {
             let name = "walking_voices \(q(key))"
             switch (o.walkingVoices[key], n.walkingVoices[key]) {

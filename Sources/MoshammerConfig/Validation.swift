@@ -27,6 +27,9 @@ extension Configuration {
         if app.lockTimeoutSeconds < 0 {
             log.error("app.lock_timeout_seconds", "must be 0 or more seconds")
         }
+        if !AppSettings.allowedWalkingSpeechRate.contains(app.walkingSpeechRate) {
+            log.error("app.walking_speech_rate", "must be between 0.5 and 2 (1 = the normal pace)")
+        }
         if !AppSettings.allowedOutputFPS.contains(app.outputFPS) {
             log.error("app.output_fps", "must be between 10 and 120 frames a second (120 = no limit)")
         }

@@ -113,6 +113,7 @@ Comments are dropped when the app saves the file. No secrets belong in this file
   voice_defaults_v2: boolean, default true (written by the app). A marker, not a setting. Keep it as it is.
   walking_mode: boolean, default false. Offers walking mode: what Claude Code says in Zellij panes is read aloud and answered by voice (ADR 0023, 0024).
   walking_read_back: boolean, default false. In walking mode, repeats a spoken message before it is sent; "cancel" or the headphone button drops it.
+  walking_speech_rate: number, default 1. How fast walking mode speaks, as a multiple of the normal pace; 0.5 to 2.
   walking_voices: table, default none. Voices for walking mode: [app.walking_voices].
 
 [app.walking_voices]  "<zellij session>/<tab name>" = "<voice identifier>", or "<zellij session>" = "<voice identifier>" for a whole session. In walking mode, the voice that reads a Zellij tab's or session's agents. A tab's entry wins over its session's. Voices are chosen on the walking mode start screen.

@@ -213,6 +213,21 @@ import Testing
             == ["app.keybar_haptics"])
     }
 
+    // MARK: app.walking_speech_rate
+
+    @Test func walkingSpeechRateIsOptionalAndBounded() throws {
+        #expect(AppSettings().walkingSpeechRate == 1)
+        var config = try load(defaultTOML()).configuration
+        #expect(config.app.walkingSpeechRate == 1)
+        #expect(!ConfigCodec.encode(config).contains("walking_speech_rate"))
+        config.app.walkingSpeechRate = 1.25
+        let text = ConfigCodec.encode(config)
+        #expect(text.contains("walking_speech_rate = 1.25"))
+        #expect(try load(text).configuration.app.walkingSpeechRate == 1.25)
+        #expect(errorPaths(issues(defaultTOML().replacingOccurrences(of: "[app]\n", with: "[app]\nwalking_speech_rate = 3\n")))
+            == ["app.walking_speech_rate"])
+    }
+
     // MARK: app.walking_mode, app.walking_read_back
 
     @Test func walkingSettingsDefaultToOffAndRoundTrip() throws {

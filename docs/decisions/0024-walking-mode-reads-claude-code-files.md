@@ -50,7 +50,7 @@ over keeping the markers.
 - **The hint.** A message sent by voice ends with one sentence that says the reply is read
   aloud and should be short and plain (`WalkingMessage.hint`). No markers, and nothing is
   parsed out of the reply.
-- **The pane list** shows only panes with a Claude Code, all ticked.
+- **The pane list** shows only panes with a Claude Code, none ticked: a walk is usually with one or two.
 - **A log for troubleshooting** (`WalkingLog`, asked for by the maintainer on 2026-11-14): the
   walk's events with times: the button, when the microphone opened, every partial and
   final result of the recogniser, why the listening ended, where a message went, the audio

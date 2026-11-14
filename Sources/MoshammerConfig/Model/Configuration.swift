@@ -82,6 +82,10 @@ public struct AppSettings: Sendable, Equatable {
     /// In walking mode, repeats a spoken message before it is sent; "cancel" or the headphone
     /// button drops it. Optional in the file; default `false`.
     public var walkingReadBack: Bool
+    /// How fast walking mode speaks, as a multiple of the system's normal pace
+    /// (`walking_speech_rate`, 0.5…2). Optional in the file; default 1.
+    public var walkingSpeechRate: Double
+    public static let allowedWalkingSpeechRate = 0.5...2.0
     /// `[app.walking_voices]`: in walking mode, the voice that reads a Zellij tab's or session's
     /// agents. Key: `"<zellij session>/<tab name>"` for a tab, `"<zellij session>"` for a whole
     /// session (a tab's entry wins over its session's). Value: an iOS speech voice identifier.
@@ -92,7 +96,7 @@ public struct AppSettings: Sendable, Equatable {
     public init(lockTimeoutSeconds: Int = 60, lockEnabled: Bool = true, linkOpenMode: LinkOpenMode = .inApp,
                 defaultProfile: String? = nil, keybarHaptics: Bool = true, outputFPS: Int = AppSettings.defaultOutputFPS,
                 voiceDefaultsV2: Bool = true, walkingMode: Bool = false, walkingReadBack: Bool = false,
-                walkingVoices: [String: String] = [:], extra: TOMLTable = [:]) {
+                walkingSpeechRate: Double = 1, walkingVoices: [String: String] = [:], extra: TOMLTable = [:]) {
         self.lockTimeoutSeconds = lockTimeoutSeconds
         self.lockEnabled = lockEnabled
         self.linkOpenMode = linkOpenMode
@@ -102,6 +106,7 @@ public struct AppSettings: Sendable, Equatable {
         self.voiceDefaultsV2 = voiceDefaultsV2
         self.walkingMode = walkingMode
         self.walkingReadBack = walkingReadBack
+        self.walkingSpeechRate = walkingSpeechRate
         self.walkingVoices = walkingVoices
         self.extra = extra
     }
@@ -222,6 +227,7 @@ extension AppSettings {
                            voiceDefaultsV2: r.bool("voice_defaults_v2", default: false),
                            walkingMode: r.bool("walking_mode", default: false),
                            walkingReadBack: r.bool("walking_read_back", default: false),
+                           walkingSpeechRate: r.double("walking_speech_rate", default: 1),
                            walkingVoices: voices, extra: r.extra())
     }
 
@@ -237,6 +243,7 @@ extension AppSettings {
         // Written only when on, so files from before the settings existed stay byte-identical.
         if walkingMode { t["walking_mode"] = .boolean(true) }
         if walkingReadBack { t["walking_read_back"] = .boolean(true) }
+        if walkingSpeechRate != 1 { t["walking_speech_rate"] = .float(walkingSpeechRate) }
         // The emitter sorts the keys, so the file is stable.
         if !walkingVoices.isEmpty { t["walking_voices"] = .table(walkingVoices.mapValues { .string($0) }) }
         return .table(extra.merging(known: t))

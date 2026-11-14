@@ -80,7 +80,7 @@ final class WalkingModel: ObservableObject {
         "\(profileID)|\(session)|\(pane)"
     }
 
-    /// - Parameter settings: `walking_read_back` and `walking_voices` as they are when the
+    /// - Parameter settings: `walking_read_back`, `walking_speech_rate` and `walking_voices` as they are when the
     ///   walk starts.
     init(targets: [Target], settings: AppSettings) {
         self.targets = targets
@@ -99,6 +99,7 @@ final class WalkingModel: ObservableObject {
         coordinator = WalkingCoordinator(agents: agents, configuration: configuration)
         self.agents = agents.map { AgentStatus(id: $0.id, name: $0.name) }
         audio.voices = voices
+        audio.speed = settings.walkingSpeechRate
     }
 
     /// Takes the audio and starts following the panes. Throws when the audio session or

@@ -192,6 +192,16 @@ final class WalkingAudio: NSObject {
     /// Coordinator agent id → voice identifier; agents without an entry, and the app's own
     /// words, use `WalkingVoiceCatalog.defaultVoice()`.
     var voices: [String: String] = [:]
+    /// `walking_speech_rate`: a multiple of the normal pace.
+    var speed = 1.0
+
+    /// `AVSpeechUtterance.rate` is not a multiple: its normal value is 0.5, and the pace
+    /// grows much faster than the number above it. Roughly: 2 × is at 0.65.
+    static func utteranceRate(speed: Double) -> Float {
+        let normal = Double(AVSpeechUtteranceDefaultSpeechRate)
+        let rate = speed >= 1 ? normal + (speed - 1) * 0.15 : normal * speed
+        return Float(min(max(rate, Double(AVSpeechUtteranceMinimumSpeechRate)), Double(AVSpeechUtteranceMaximumSpeechRate)))
+    }
 
     private(set) var activity = Activity.idle {
         didSet { if activity != oldValue { onChange?() } }
@@ -358,6 +368,7 @@ final class WalkingAudio: NSObject {
         // A voice that was removed from the device since it was chosen: the default one.
         utterance.voice =
             WalkingVoiceCatalog.voice(identifier: agent.flatMap { voices[$0] }) ?? WalkingVoiceCatalog.defaultVoice()
+        utterance.rate = Self.utteranceRate(speed: speed)
         self.utterance = utterance
         utteranceAgent = agent
         synthesizer.speak(utterance)
