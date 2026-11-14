@@ -25,6 +25,9 @@ enum SessionSink: Sendable {
     case stream(OutputBuffer)
     /// Collect stdout and stderr separately, each up to `limit` bytes; the rest is dropped.
     case collect(limit: Int)
+    /// stdout as a stream with backpressure; of stderr only the last `stderrTail` bytes are
+    /// kept (in ``SessionEnd/stderr``, with ``SessionEnd/truncated`` when more came).
+    case streamStdout(OutputBuffer, stderrTail: Int)
 }
 
 /// How a session ended.
@@ -105,11 +108,22 @@ final class SessionHandler: ChannelDuplexHandler {
         self.request = request
         self.sink = sink
         self.control = control
-        if case .collect(let limit) = sink { self.limit = limit }
+        switch sink {
+        case .collect(let limit), .streamStdout(_, let limit): self.limit = limit
+        case .stream: break
+        }
+    }
+
+    /// The buffer of the sinks that stream.
+    private var streamBuffer: OutputBuffer? {
+        switch self.sink {
+        case .stream(let buffer), .streamStdout(let buffer, _): return buffer
+        case .collect: return nil
+        }
     }
 
     func handlerAdded(context: ChannelHandlerContext) {
-        if case .stream(let buffer) = self.sink {
+        if let buffer = self.streamBuffer {
             let channel = context.channel
             buffer.setDemand { channel.read() }
         }
@@ -211,6 +225,13 @@ final class SessionHandler: ChannelDuplexHandler {
         switch self.sink {
         case .stream(let buffer):
             _ = buffer.append(bytes.readableBytesView)
+        case .streamStdout(let buffer, _):
+            if message.type == .stdErr {
+                let dropped = Self.appendKeepingTail(bytes.readableBytesView, to: &self.end.stderr, limit: self.limit)
+                self.end.truncated = dropped || self.end.truncated
+            } else {
+                _ = buffer.append(bytes.readableBytesView)
+            }
         case .collect:
             if message.type == .stdErr {
                 self.end.truncated = Self.append(bytes, to: &self.end.stderr, limit: self.limit) || self.end.truncated
@@ -227,19 +248,33 @@ final class SessionHandler: ChannelDuplexHandler {
         return bytes.readableBytes > room
     }
 
+    /// Appends `bytes` and keeps only the last `limit` bytes. Returns `true` when bytes
+    /// were dropped.
+    static func appendKeepingTail(_ bytes: some Collection<UInt8>, to data: inout Data, limit: Int) -> Bool {
+        let total = data.count + bytes.count
+        guard total > limit else {
+            data.append(contentsOf: bytes)
+            return false
+        }
+        var tail = Data(capacity: limit)
+        tail.append(contentsOf: data.suffix(max(0, limit - bytes.count)))
+        tail.append(contentsOf: bytes.suffix(limit))
+        data = tail
+        return true
+    }
+
     func channelReadComplete(context: ChannelHandlerContext) {
-        switch self.sink {
-        case .stream(let buffer):
+        if let buffer = self.streamBuffer {
             // Backpressure: only ask for more while the consumer keeps up.
             if buffer.wantsMore { context.read() }
-        case .collect:
+        } else {
             context.read()
         }
         context.fireChannelReadComplete()
     }
 
     func channelInactive(context: ChannelHandlerContext) {
-        if case .stream(let buffer) = self.sink { buffer.finish() }
+        self.streamBuffer?.finish()
         self.control.finished(self.end)
         context.fireChannelInactive()
     }
