@@ -6,13 +6,33 @@ import Synchronization
 /// The microphone level for the overlay's meter: written on the audio tap's thread, read
 /// by a timer on the main thread. No actor hop per buffer.
 final class VoiceLevelMeter: Sendable {
-    private let value = Mutex<Float>(0)
+    private struct State {
+        var level: Float = 0
+        var loudest: Float = 0
+        var buffers = 0
+    }
+
+    private let value = Mutex(State())
 
     /// 0 (silence) … 1 (loud).
-    var level: Float { value.withLock { $0 } }
+    var level: Float { value.withLock { $0.level } }
 
-    func set(_ level: Float) {
-        value.withLock { $0 = level }
+    /// How many buffers the microphone delivered and the loudest level among them: tells a
+    /// microphone that gave nothing, or only silence, from words that were not recognised.
+    var summary: (buffers: Int, loudest: Float) { value.withLock { ($0.buffers, $0.loudest) } }
+
+    /// The level of one more buffer from the microphone.
+    func record(_ level: Float) {
+        value.withLock {
+            $0.level = level
+            $0.loudest = max($0.loudest, level)
+            $0.buffers += 1
+        }
+    }
+
+    /// The microphone is closed: the meter shows nothing; `summary` stays.
+    func rest() {
+        value.withLock { $0.level = 0 }
     }
 }
 
@@ -135,7 +155,7 @@ final class VoiceAudioInput: @unchecked Sendable {
         }
         tapInstalled = false
         engine = nil
-        meter.set(0)
+        meter.rest()
         if sessionActive {
             sessionActive = false
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
@@ -174,7 +194,7 @@ private final class TapProcessor: @unchecked Sendable {
     }
 
     func process(_ buffer: AVAudioPCMBuffer) {
-        meter.set(Self.level(of: buffer))
+        meter.record(Self.level(of: buffer))
         guard let converted = convert(buffer), converted.frameLength > 0 else { return }
         continuation.yield(AnalyzerInput(buffer: converted))
     }

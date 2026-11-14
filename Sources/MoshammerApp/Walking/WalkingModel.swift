@@ -115,6 +115,8 @@ final class WalkingModel: ObservableObject {
         audio.onInput = { [weak self] input in self?.input(input) }
         audio.onChange = { [weak self] in self?.audioChanged() }
         try audio.start()
+        // Again: only now is the route the walk's own (the line above is from before).
+        log.addRoute()
 
         for target in targets {
             let feed = WalkingFeed(host: target.host, session: target.session, panes: target.panes.map(\.pane.id))

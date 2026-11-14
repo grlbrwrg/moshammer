@@ -1695,6 +1695,11 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     "send to backend", "typed into backend (terminal_…)", "backend said … characters".
     Nothing an agent said is in it. After "End walk", the start screen offers "Copy the
     last walk's log" with the same content; after quitting the app it does not.
+23c. 📱 Press the button, say three words ("what's the status") and press the button again
+    at once, without waiting.
+    Expected: within about 2 s the message is sent ("Sent to …: “what's the status”"), not
+    "Nothing heard.". The log has "mic · … buffers from the microphone, loudest level …"
+    with a level above 0.3, then "mic · final “…”".
 
 ### D. Read back
 

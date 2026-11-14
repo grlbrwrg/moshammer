@@ -61,6 +61,9 @@ final class VoiceRecognizer {
     /// The microphone level, 0…1, while listening.
     var level: Float { capture?.audio.meter.level ?? 0 }
 
+    /// What the microphone delivered in the capture that is open (`VoiceLevelMeter.summary`).
+    var microphoneSummary: (buffers: Int, loudest: Float)? { capture?.audio.meter.summary }
+
     // MARK: Pre-warm (push-to-talk)
 
     /// The microphone permission has been answered, one way or the other: asking for it

@@ -327,7 +327,7 @@ final class WalkingAudio: NSObject {
         case .speak(let text, let agent): speak(text, agent: agent)
         case .stopSpeaking: stopSpeaking()
         case .listen(let window): listen(window: window)
-        case .stopListening: finishListening()
+        case .stopListening: finishListening(awaitWords: true)
         case .cue(.listening): listeningCuePending = true
         case .cue(let cue): keepAlive.play(cue)
         case .send: break
@@ -415,6 +415,7 @@ final class WalkingAudio: NSObject {
             onLog?(String(format: "mic · open after %.2f s", Self.now - listenAsked))
             captureStarted = true
             problem = nil
+            WalkingDiagnostics.shared.addRoute()
             if listeningCuePending {
                 listeningCuePending = false
                 keepAlive.play(.listening)
@@ -438,7 +439,7 @@ final class WalkingAudio: NSObject {
         case .interrupted:
             // A route change (headphones gone): what was said so far counts.
             onLog?("mic · interrupted by the system")
-            finishListening()
+            finishListening(awaitWords: true)
         default:
             onLog?("mic · event \(event)")
         }
@@ -454,18 +455,25 @@ final class WalkingAudio: NSObject {
                     self.onLog?(
                         self.transcript.isEmpty
                             ? "mic · no word within the window" : "mic · pause after the last word (or the longest length)")
-                    self.finishListening()
+                    self.finishListening(awaitWords: false)
                 }
             }
         }
     }
 
-    /// Closes the microphone. With words heard, the recogniser finalises them and
-    /// `captureEnded` brings the transcript (`VoiceRecognizer` enforces a time-out);
-    /// without any, the listening is over at once.
-    private func finishListening() {
+    /// Closes the microphone. The recogniser then finalises what it heard and
+    /// `captureEnded` brings the transcript (`VoiceRecognizer` enforces a time-out).
+    ///
+    /// - Parameter awaitWords: also when no word has arrived yet. The recogniser's first
+    ///   result comes a second or two after the words: someone who says a short sentence
+    ///   and presses the button at once has been heard, but nothing is here yet. `false`
+    ///   for the window that ran out in silence: the listening is over at once.
+    private func finishListening(awaitWords: Bool) {
         guard activity == .listening, !finishing else { return }
-        if captureStarted, !transcript.isEmpty {
+        if let summary = recognizer.microphoneSummary {
+            onLog?(String(format: "mic · %d buffers from the microphone, loudest level %.2f", summary.buffers, summary.loudest))
+        }
+        if captureStarted, awaitWords || !transcript.isEmpty {
             finishing = true
             recognizer.finishCapture()
         } else {
