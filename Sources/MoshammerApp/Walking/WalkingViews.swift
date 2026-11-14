@@ -54,6 +54,8 @@ struct WalkingStartView: View {
     @StateObject private var readiness = WalkingReadiness()
     @State private var passwords: [String: String] = [:]
     @State private var startProblem: String?
+    @State private var lastLogCopied = false
+    @ObservedObject private var diagnostics = WalkingDiagnostics.shared
     private let voices = WalkingVoiceCatalog.english()
 
     init(app: AppModel, manager: SessionManager, presenter: WalkingPresenter) {
@@ -97,6 +99,18 @@ struct WalkingStartView: View {
                     } else {
                         Text(
                             "During a walk other audio stops and the headphone button opens the microphone. Say an agent's name first to talk to that one; “repeat”, “status” and “skip” are commands."
+                        )
+                    }
+                }
+                if !diagnostics.log.isEmpty {
+                    Section {
+                        Button(lastLogCopied ? "Log copied" : "Copy the last walk's log") {
+                            diagnostics.copy()
+                            lastLogCopied = true
+                        }
+                    } footer: {
+                        Text(
+                            "For troubleshooting: what happened on the last walk, with what was heard. It is kept in memory only, until the next walk starts or the app is closed."
                         )
                     }
                 }
@@ -341,6 +355,7 @@ struct WalkingView: View {
     @ObservedObject var walk: WalkingModel
     let onEnd: () -> Void
     @State private var confirmEnd = false
+    @State private var logCopied = false
 
     var body: some View {
         VStack(spacing: 16) {
@@ -412,9 +427,18 @@ struct WalkingView: View {
             .buttonStyle(.plain)
             .accessibilityHint("The same as the headphone button")
 
-            Button("End walk", role: .destructive) { confirmEnd = true }
-                .font(.title3.weight(.semibold))
-                .padding(.vertical, 8)
+            HStack {
+                Button(logCopied ? "Log copied" : "Copy log") {
+                    WalkingDiagnostics.shared.copy()
+                    logCopied = true
+                }
+                .font(.callout)
+                .accessibilityHint("Copies what happened on this walk, with what was heard, for troubleshooting")
+                Spacer()
+                Button("End walk", role: .destructive) { confirmEnd = true }
+                    .font(.title3.weight(.semibold))
+            }
+            .padding(.vertical, 8)
         }
         .padding(20)
         .frame(maxWidth: .infinity, maxHeight: .infinity)

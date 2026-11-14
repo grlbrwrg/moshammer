@@ -185,6 +185,8 @@ final class WalkingAudio: NSObject {
 
     /// `speechFinished`, `heard` and `button`, on the main actor.
     var onInput: ((WalkingCoordinator.Input) -> Void)?
+    /// Lines for the walk's log (`WalkingDiagnostics`).
+    var onLog: ((String) -> Void)?
     /// `activity`, `spokenText` or `problem` changed.
     var onChange: (() -> Void)?
     /// Coordinator agent id → voice identifier; agents without an entry, and the app's own
@@ -201,8 +203,14 @@ final class WalkingAudio: NSObject {
     /// Why listening or the audio did not work, for the walking screen. A system error
     /// description, never anything that was said.
     private(set) var problem: String? {
-        didSet { if problem != oldValue { onChange?() } }
+        didSet {
+            guard problem != oldValue else { return }
+            if let problem { onLog?("problem: \(problem)") }
+            onChange?()
+        }
     }
+    /// When the microphone was asked for, to log how long it took to open.
+    private var listenAsked = 0.0
 
     private let synthesizer = AVSpeechSynthesizer()
     private let recognizer = VoiceRecognizer()
@@ -390,6 +398,8 @@ final class WalkingAudio: NSObject {
             return
         }
         self.window = window
+        listenAsked = Self.now
+        onLog?("mic · asking the recogniser to start")
         transcript = VoiceTranscript()
         listening = nil
         captureStarted = false
@@ -402,6 +412,7 @@ final class WalkingAudio: NSObject {
         guard running, activity == .listening else { return }
         switch event {
         case .captureStarted:
+            onLog?(String(format: "mic · open after %.2f s", Self.now - listenAsked))
             captureStarted = true
             problem = nil
             if listeningCuePending {
@@ -412,20 +423,24 @@ final class WalkingAudio: NSObject {
             listening = WalkingListening(window: window, time: Self.now)
             startListenTimer()
         case .recognized(let text, let isFinal):
+            onLog?("mic · \(isFinal ? "final" : "partial") “\(text)”")
             transcript.apply(text, isFinal: isFinal)
             if !finishing { listening?.heard(transcript.text, time: Self.now) }
         case .captureEnded:
+            onLog?("mic · recogniser ended")
             transcript.sealVolatile()
             endListening(with: transcript.text)
         case .captureFailed(let detail):
+            onLog?("mic · recogniser failed: \(detail)")
             problem = "Listening did not work. \(detail)"
             recognizer.abort()
             endListening(with: "")
         case .interrupted:
             // A route change (headphones gone): what was said so far counts.
+            onLog?("mic · interrupted by the system")
             finishListening()
         default:
-            break
+            onLog?("mic · event \(event)")
         }
     }
 
@@ -435,7 +450,12 @@ final class WalkingAudio: NSObject {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
                 guard !Task.isCancelled, let self, let listening = self.listening, !self.finishing else { continue }
-                if listening.result(time: Self.now) != nil { self.finishListening() }
+                if listening.result(time: Self.now) != nil {
+                    self.onLog?(
+                        self.transcript.isEmpty
+                            ? "mic · no word within the window" : "mic · pause after the last word (or the longest length)")
+                    self.finishListening()
+                }
             }
         }
     }
@@ -511,6 +531,7 @@ final class WalkingAudio: NSObject {
 
     private func interruptionBegan() {
         guard running, !interrupted else { return }
+        onLog?("audio · interruption began")
         interrupted = true
         if activity == .listening {
             recognizer.abort()
@@ -538,6 +559,7 @@ final class WalkingAudio: NSObject {
         }
         interrupted = false
         problem = nil
+        onLog?("audio · resumed after the interruption")
         if let held {
             self.held = nil
             speak(held.text, agent: held.agent)
@@ -546,6 +568,8 @@ final class WalkingAudio: NSObject {
 
     private func engineConfigurationChanged() {
         guard running, !interrupted else { return }
+        onLog?("audio · route or format changed")
+        WalkingDiagnostics.shared.addRoute()
         do {
             try keepAlive.start()
         } catch {

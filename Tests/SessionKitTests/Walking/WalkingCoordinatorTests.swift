@@ -7,7 +7,12 @@ import Testing
 
     private let backend = WalkingCoordinator.Agent(id: "b", name: "Backend")
     private let app = WalkingCoordinator.Agent(id: "a", name: "App")
-    private let instruction = " " + WalkingMarker.instruction
+    private let instruction = " " + WalkingMessage.hint
+
+    /// A whole turn of an agent: what it says, then its end.
+    private func turn(_ c: inout WalkingCoordinator, _ agent: String, _ text: String) -> [Output] {
+        c.handle(.pane(agent: agent, .said(text))) + c.handle(.pane(agent: agent, .finished(spoke: true)))
+    }
 
     private func two(readBack: Bool = false) -> WalkingCoordinator {
         var configuration = WalkingCoordinator.Configuration()
@@ -15,9 +20,9 @@ import Testing
         return WalkingCoordinator(agents: [backend, app], configuration: configuration)
     }
 
-    @Test func aSummaryIsSpokenWithTheNameAndTheReplyGoesToThatAgent() {
+    @Test func aTurnIsSpokenWithTheNameAndTheReplyGoesToThatAgent() {
         var c = two()
-        #expect(c.handle(.pane(agent: "b", .summary("The tests pass."))) == [.speak("Backend: The tests pass.", agent: "b")])
+        #expect(turn(&c, "b", "The tests pass.") == [.speak("Backend: The tests pass.", agent: "b")])
         #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
         #expect(c.isListening)
         #expect(c.handle(.heard("Good, now push it.")) == [.send(agent: "b", text: "Good, now push it." + instruction), .cue(.sent)])
@@ -26,7 +31,7 @@ import Testing
 
     @Test func silenceInTheWindowSendsNothing() {
         var c = two()
-        _ = c.handle(.pane(agent: "b", .summary("Done.")))
+        _ = turn(&c, "b", "Done.")
         _ = c.handle(.speechFinished)
         #expect(c.handle(.heard("")) == [.cue(.dropped)])
         #expect(c.isIdle)
@@ -34,16 +39,16 @@ import Testing
 
     @Test func readOutsWaitForEachOther() {
         var c = two()
-        #expect(c.handle(.pane(agent: "b", .summary("One."))) == [.speak("Backend: One.", agent: "b")])
-        #expect(c.handle(.pane(agent: "a", .summary("Two."))).isEmpty)
-        #expect(c.handle(.pane(agent: "a", .askingPermission)).isEmpty)
+        #expect(turn(&c, "b", "One.") == [.speak("Backend: One.", agent: "b")])
+        #expect(turn(&c, "a", "Two.").isEmpty)
+        #expect(c.handle(.pane(agent: "a", .waiting)).isEmpty)
         #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
         // A reply in the window still goes to the one that spoke, then the next is read.
         #expect(c.handle(.heard("okay thanks")) == [
             .send(agent: "b", text: "okay thanks" + instruction), .cue(.sent), .speak("App: Two.", agent: "a"),
         ])
         _ = c.handle(.speechFinished)
-        #expect(c.handle(.heard("")) == [.cue(.dropped), .speak("App is waiting for permission.", agent: "a")])
+        #expect(c.handle(.heard("")) == [.cue(.dropped), .speak("App is waiting for you.", agent: "a")])
         // An announcement does not open the microphone.
         #expect(c.handle(.speechFinished).isEmpty)
         #expect(c.isIdle)
@@ -51,7 +56,7 @@ import Testing
 
     @Test func theButtonOpensTheMicrophoneForTheAgentLastTalkedTo() {
         var c = two()
-        _ = c.handle(.pane(agent: "a", .summary("Hello.")))
+        _ = turn(&c, "a", "Hello.")
         _ = c.handle(.speechFinished)
         _ = c.handle(.heard("carry on"))
         #expect(c.handle(.button) == [.cue(.listening), .listen(window: 8)])
@@ -63,7 +68,7 @@ import Testing
         _ = c.handle(.button)
         #expect(c.handle(.heard("Backend, run the tests")) == [.send(agent: "b", text: "run the tests" + instruction), .cue(.sent)])
         // Also in a reply window of the other agent.
-        _ = c.handle(.pane(agent: "b", .summary("Green.")))
+        _ = turn(&c, "b", "Green.")
         _ = c.handle(.speechFinished)
         #expect(c.handle(.heard("app: Build it")) == [.send(agent: "a", text: "Build it" + instruction), .cue(.sent)])
     }
@@ -110,7 +115,7 @@ import Testing
         _ = c.handle(.button)
         #expect(c.handle(.heard("Repeat.")) == [.speak("Nothing to repeat.", agent: nil)])
         _ = c.handle(.speechFinished)
-        _ = c.handle(.pane(agent: "b", .summary("The tests pass.")))
+        _ = turn(&c, "b", "The tests pass.")
         _ = c.handle(.speechFinished)
         #expect(c.handle(.heard("say again")) == [.speak("Backend: The tests pass.", agent: "b")])
         #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
@@ -121,7 +126,7 @@ import Testing
     @Test func statusNamesEveryAgent() {
         var c = two()
         _ = c.handle(.activity(agent: "b", .working))
-        _ = c.handle(.pane(agent: "a", .askingPermission))
+        _ = c.handle(.pane(agent: "a", .waiting))
         _ = c.handle(.speechFinished)
         _ = c.handle(.button)
         #expect(c.handle(.heard("status")) == [.speak("Backend is working. App is waiting for permission.", agent: nil)])
@@ -133,14 +138,14 @@ import Testing
 
     @Test func theButtonSkipsAReadOutAndSoDoesTheWord() {
         var c = two()
-        _ = c.handle(.pane(agent: "b", .summary("A long story.")))
+        _ = turn(&c, "b", "A long story.")
         #expect(c.handle(.button) == [.stopSpeaking])
         #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
         // "skip" in the window: nothing is sent.
         #expect(c.handle(.heard("skip")).isEmpty)
         #expect(c.isIdle)
 
-        _ = c.handle(.pane(agent: "b", .summary("Another.")))
+        _ = turn(&c, "b", "Another.")
         #expect(c.handle(.heardWhileSpeaking("and then we went")).isEmpty)
         #expect(c.handle(.heardWhileSpeaking("Skip")) == [.stopSpeaking])
         // Not while nothing is spoken.
@@ -158,7 +163,7 @@ import Testing
 
     @Test func withReadBackTheMessageIsRepeatedAndCanBeCancelled() {
         var c = two(readBack: true)
-        _ = c.handle(.pane(agent: "b", .summary("Done.")))
+        _ = turn(&c, "b", "Done.")
         _ = c.handle(.speechFinished)
         #expect(c.handle(.heard("delete the branch")) == [.speak("To Backend: delete the branch", agent: nil)])
         #expect(c.handle(.speechFinished) == [.listen(window: 2)])
@@ -182,25 +187,91 @@ import Testing
         var c = two()
         #expect(c.handle(.notice("Connection to the host lost.")) == [.speak("Connection to the host lost.", agent: nil)])
         #expect(c.handle(.speechFinished).isEmpty)
-        #expect(c.handle(.pane(agent: "b", .finishedSilently)) == [.speak("Backend finished, without a summary.", agent: "b")])
+        #expect(c.handle(.pane(agent: "b", .finished(spoke: false))) == [.speak("Backend finished.", agent: "b")])
         #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
     }
 
     @Test func eventsOfUnknownAgentsAreIgnoredAndTheQueueIsBounded() {
         var c = two()
-        #expect(c.handle(.pane(agent: "zzz", .summary("?"))).isEmpty)
-        _ = c.handle(.pane(agent: "b", .summary("0")))
-        for n in 1...12 { _ = c.handle(.pane(agent: "b", .summary("\(n)"))) }
+        #expect(c.handle(.pane(agent: "zzz", .said("?"))).isEmpty)
+        #expect(c.handle(.pane(agent: "zzz", .finished(spoke: true))).isEmpty)
+        _ = c.handle(.notice("0"))
+        for n in 1...12 { _ = c.handle(.notice("\(n)")) }
         var spoken: [String] = []
-        while true {
-            let out = c.handle(.speechFinished) + c.handle(.heard("skip"))
-            guard let next = out.compactMap({ output -> String? in
-                if case .speak(let text, _) = output { return text }
-                return nil
-            }).first else { break }
-            spoken.append(next)
-        }
-        #expect(spoken == (5...12).map { "Backend: \($0)" })
+        while case .speak(let text, _)? = c.handle(.speechFinished).first { spoken.append(text) }
+        #expect(spoken == (5...12).map(String.init))
+    }
+
+    @Test func whatAnAgentSaysIsSpokenAsItArrivesAndTheMicrophoneOpensAtTheEndOfItsTurn() {
+        var c = two()
+        #expect(c.handle(.pane(agent: "b", .said("I will look."))) == [.speak("Backend: I will look.", agent: "b")])
+        // More while the first is spoken: one stretch, without the name again.
+        #expect(c.handle(.pane(agent: "b", .said("Found it."))).isEmpty)
+        #expect(c.handle(.pane(agent: "b", .said("Fixing."))).isEmpty)
+        #expect(c.handle(.speechFinished) == [.speak("Found it. Fixing.", agent: "b")])
+        // The turn goes on: no microphone yet.
+        #expect(c.handle(.speechFinished).isEmpty)
+        #expect(c.handle(.pane(agent: "b", .said("Done."))) == [.speak("Done.", agent: "b")])
+        #expect(c.handle(.pane(agent: "b", .finished(spoke: true))).isEmpty)
+        #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
+        #expect(c.handle(.heard("thanks")) == [.send(agent: "b", text: "thanks" + instruction), .cue(.sent)])
+        // The next turn begins with the name.
+        #expect(c.handle(.pane(agent: "b", .said("Welcome."))) == [.speak("Backend: Welcome.", agent: "b")])
+    }
+
+    @Test func aTurnThatEndsAfterItsWordsWereSpokenOpensTheMicrophoneAtOnce() {
+        var c = two()
+        _ = c.handle(.pane(agent: "b", .said("Done.")))
+        #expect(c.handle(.speechFinished).isEmpty)
+        #expect(c.handle(.pane(agent: "b", .finished(spoke: true))) == [.cue(.listening), .listen(window: 5)])
+        #expect(c.handle(.heard("good")) == [.send(agent: "b", text: "good" + instruction), .cue(.sent)])
+    }
+
+    @Test func twoAgentsTalkingAreToldApartByName() {
+        var c = two()
+        _ = c.handle(.pane(agent: "b", .said("One.")))
+        #expect(c.handle(.pane(agent: "a", .said("Two."))).isEmpty)
+        #expect(c.handle(.pane(agent: "b", .said("Three."))).isEmpty)
+        #expect(c.handle(.speechFinished) == [.speak("App: Two.", agent: "a")])
+        #expect(c.handle(.speechFinished) == [.speak("Backend: Three.", agent: "b")])
+        // Backend ends while it is spoken; App ended while someone else was: it is
+        // announced, so that the reply window is not taken for another's.
+        #expect(c.handle(.pane(agent: "a", .finished(spoke: true))).isEmpty)
+        #expect(c.handle(.pane(agent: "b", .finished(spoke: true))).isEmpty)
+        #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
+        #expect(c.handle(.heard("")) == [.cue(.dropped), .speak("App finished.", agent: "a")])
+        #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
+        #expect(c.handle(.heard("go on")) == [.send(agent: "a", text: "go on" + instruction), .cue(.sent)])
+    }
+
+    @Test func theButtonSkipsTheRestOfAnAgentsTurnAndOpensTheMicrophoneForIt() {
+        var c = two()
+        _ = c.handle(.pane(agent: "b", .said("A long story.")))
+        _ = c.handle(.pane(agent: "b", .said("It goes on.")))
+        _ = c.handle(.pane(agent: "a", .said("Hello.")))
+        #expect(c.handle(.button) == [.stopSpeaking])
+        #expect(c.handle(.speechFinished) == [.cue(.listening), .listen(window: 5)])
+        #expect(c.handle(.heard("stop that and run the tests")) == [
+            .send(agent: "b", text: "stop that and run the tests" + instruction), .cue(.sent), .speak("App: Hello.", agent: "a"),
+        ])
+        // More of the skipped turn is not spoken; its end is announced.
+        #expect(c.handle(.pane(agent: "b", .said("And on."))).isEmpty)
+        _ = c.handle(.speechFinished)
+        #expect(c.handle(.pane(agent: "b", .finished(spoke: true))) == [.speak("Backend finished.", agent: "b")])
+        _ = c.handle(.speechFinished)
+        _ = c.handle(.heard(""))
+        // The next turn is spoken again.
+        #expect(c.handle(.pane(agent: "b", .said("Tests pass."))) == [.speak("Backend: Tests pass.", agent: "b")])
+    }
+
+    @Test func repeatSaysTheWholeLastTurn() {
+        var c = two()
+        _ = c.handle(.pane(agent: "b", .said("One.")))
+        _ = c.handle(.speechFinished)
+        _ = c.handle(.pane(agent: "b", .said("Two.")))
+        _ = c.handle(.pane(agent: "b", .finished(spoke: true)))
+        _ = c.handle(.speechFinished)
+        #expect(c.handle(.heard("repeat")) == [.speak("Backend: One. Two.", agent: "b")])
     }
 
     @Test func aTabsVoiceWinsOverItsSessions() {

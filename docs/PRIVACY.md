@@ -23,10 +23,14 @@ Terminal content is shown and then gone: it is not written to disk or to any log
 - **The clipboard.** A remote program can ask to put text on the clipboard; you are asked,
   per host. Remote programs can never read your clipboard.
 
-- **Walking mode** (off unless you turn it on) reads the summaries of coding agents on your
-  hosts aloud with the system voice and types your spoken replies into their panes. The
-  microphone is used only during a walk, speech is recognised on the iPhone, and summaries
-  and replies are neither stored nor logged. They travel over your own SSH connection to
+- **Walking mode** (off unless you turn it on) reads what Claude Code says on your hosts
+  aloud with the system voice and types your spoken replies into its panes. For that it
+  follows Claude Code's own conversation files on the host during the walk. The
+  microphone is used only during a walk, speech is recognised on the iPhone, and what is
+  read and what you reply are neither stored nor written to any log. For troubleshooting,
+  the app keeps a list of what happened on the current walk, including what it heard you
+  say, in memory only; it is dropped when the next walk starts or the app closes, and
+  leaves the app only if you tap "Copy log". They travel over your own SSH connection to
   the host and nowhere else.
 
 Nothing is sent to the developer or to any third party.

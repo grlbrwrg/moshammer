@@ -12,23 +12,26 @@ public protocol WalkingHost: Sendable {
     func stream(_ command: String) -> AsyncThrowingStream<Data, any Error>
 }
 
-/// Follows the chosen panes of one Zellij session and types into them (ADR 0023).
+/// Follows the agents in the chosen panes of one Zellij session and types into those
+/// panes (ADR 0023).
 ///
-/// One `zellij subscribe` for all panes of the session. When it ends (connection lost,
-/// Zellij restarted) it is started again, with growing pauses; the first frame after that
-/// is treated like the first of the walk: what is on screen then is not read out.
+/// One `ClaudeSessionCommands.follow` for all panes of the session. When it ends
+/// (connection lost) it is started again, with growing pauses; how the agents are found
+/// then is not news, and what they said meanwhile is not read out.
 public actor WalkingFeed {
     public enum Event: Equatable, Sendable {
         case pane(String, WalkingPaneWatcher.Event)
-        case activity(pane: String, WalkingScreen.Activity)
-        /// The pane is gone (closed, or its program ended).
+        case activity(pane: String, WalkingActivity)
+        /// The agent in the pane is gone (it ended, or the pane was closed).
         case paneClosed(String)
-        /// The first stream never delivered a frame (host not reachable, login refused,
-        /// Zellij gone); it is tried again. Sent once.
+        /// There is no Claude Code in the pane.
+        case noAgent(String)
+        /// The first stream never delivered a line (host not reachable, login refused);
+        /// it is tried again. Sent once.
         case unreachable
         /// The stream ended; a new one is tried. Sent once per outage.
         case interrupted
-        /// Frames arrive again after `interrupted`.
+        /// Lines arrive again after `interrupted`.
         case resumed
     }
 
@@ -52,7 +55,10 @@ public actor WalkingFeed {
     private let now: @Sendable () -> Double
     private let sleep: @Sendable (Duration) async throws -> Void
     private var watchers: [String: WalkingPaneWatcher] = [:]
-    private var activities: [String: WalkingScreen.Activity] = [:]
+    private var activities: [String: WalkingActivity] = [:]
+    /// Panes in which an agent was seen.
+    private var present: Set<String> = []
+    private var absent: Set<String> = []
 
     /// - Parameters:
     ///   - now: a monotonic clock in seconds.
@@ -67,11 +73,6 @@ public actor WalkingFeed {
         self.panes = panes
         self.now = now
         self.sleep = sleep
-    }
-
-    /// The latest summary of a pane, for "repeat" after the app was away.
-    public func lastSummary(of pane: String) -> String? {
-        self.watchers[pane]?.lastSummary
     }
 
     /// Follows the panes until the consuming task is cancelled or the stream is dropped.
@@ -100,10 +101,10 @@ public actor WalkingFeed {
         while !Task.isCancelled {
             var sawFrame = false
             var splitter = LineSplitter()
-            // After a restart nothing on screen counts as new.
+            // After a restart the first status of each agent is not news.
             for pane in self.panes { self.watchers[pane] = self.watchers[pane].map(Self.restarted) ?? WalkingPaneWatcher() }
 
-            let chunks = self.host.stream(ZellijPaneCommands.subscribe(session: self.session, panes: self.panes))
+            let chunks = self.host.stream(ClaudeSessionCommands.follow(session: self.session, panes: self.panes))
             let ticker = Task { [sleep] in
                 while !Task.isCancelled {
                     try await sleep(.milliseconds(500))
@@ -113,7 +114,9 @@ public actor WalkingFeed {
             do {
                 for try await chunk in chunks {
                     for line in splitter.append(chunk) {
-                        guard let event = ZellijPaneEvent.parse(line: line) else { continue }
+                        // Any line of ours shows that the stream works, also one with
+                        // nothing to say in it.
+                        guard line.hasPrefix("T ") || line.hasPrefix("S ") || line.hasPrefix("X ") else { continue }
                         if !sawFrame {
                             sawFrame = true
                             everConnected = true
@@ -123,6 +126,7 @@ public actor WalkingFeed {
                                 continuation.yield(.resumed)
                             }
                         }
+                        guard let event = ClaudeFollowEvent.parse(line: line) else { continue }
                         for out in self.handle(event) { continuation.yield(out) }
                     }
                 }
@@ -152,16 +156,33 @@ public actor WalkingFeed {
         return copy
     }
 
-    private func handle(_ event: ZellijPaneEvent) -> [Event] {
+    private func handle(_ event: ClaudeFollowEvent) -> [Event] {
         switch event {
-        case .closed(let pane):
+        case .gone(let pane):
             guard self.watchers[pane] != nil else { return [] }
-            return [.paneClosed(pane)]
-        case .update(let pane, let viewport, let isInitial):
+            // Whatever comes to the pane next starts afresh.
+            self.watchers[pane] = WalkingPaneWatcher()
+            self.activities[pane] = nil
+            if self.present.remove(pane) != nil {
+                self.absent.insert(pane)
+                return [.paneClosed(pane)]
+            }
+            // Said once, not after every reconnection.
+            return self.absent.insert(pane).inserted ? [.noAgent(pane)] : []
+        case .status(let pane, let status):
             guard var watcher = self.watchers[pane] else { return [] }
-            let events = watcher.handle(viewport: viewport, isInitial: isInitial, time: self.now())
+            self.present.insert(pane)
+            self.absent.remove(pane)
+            let events = watcher.handle(status: status, time: self.now())
             self.watchers[pane] = watcher
             return self.activityChange(pane, watcher.activity) + events.map { .pane(pane, $0) }
+        case .said(let pane, let text):
+            guard var watcher = self.watchers[pane] else { return [] }
+            self.present.insert(pane)
+            self.absent.remove(pane)
+            let events = watcher.handle(said: text, time: self.now())
+            self.watchers[pane] = watcher
+            return events.map { .pane(pane, $0) }
         }
     }
 
@@ -177,7 +198,7 @@ public actor WalkingFeed {
         return out
     }
 
-    private func activityChange(_ pane: String, _ activity: WalkingScreen.Activity) -> [Event] {
+    private func activityChange(_ pane: String, _ activity: WalkingActivity) -> [Event] {
         guard self.activities[pane] != activity else { return [] }
         self.activities[pane] = activity
         return [.activity(pane: pane, activity)]

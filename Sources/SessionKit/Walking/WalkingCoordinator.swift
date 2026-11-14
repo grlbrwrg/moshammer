@@ -5,9 +5,12 @@ import Foundation
 /// carries out the `Output`s and reports back with `Input`s.
 ///
 /// The rules:
-/// - Read-outs are spoken one at a time, each with the agent's name first.
-/// - After a read-out the microphone opens for a moment. What is said then goes to the
-///   agent that just spoke.
+/// - What an agent says is spoken as it arrives, with the agent's name first; agents wait
+///   for each other.
+/// - When an agent's turn is over and its words are spoken, the microphone opens for a
+///   moment. What is said then goes to that agent.
+/// - The button while an agent is being spoken skips the rest of its turn and opens the
+///   microphone for it.
 /// - The button opens the microphone at any other time; that message goes to the agent
 ///   last talked to. A message that begins with an agent's name goes to that agent.
 /// - "repeat", "status" and "skip" are commands, when they are all that was said.
@@ -41,7 +44,7 @@ public struct WalkingCoordinator: Sendable {
 
     public enum Input: Equatable, Sendable {
         case pane(agent: String, WalkingPaneWatcher.Event)
-        case activity(agent: String, WalkingScreen.Activity)
+        case activity(agent: String, WalkingActivity)
         /// Something the app has to say itself ("Connection to dev lost").
         case notice(String)
         /// The utterance of the last `speak` ended (or was stopped by `stopSpeaking`).
@@ -86,6 +89,8 @@ public struct WalkingCoordinator: Sendable {
         var agent: String?
         /// Open the microphone afterwards.
         var invitesReply: Bool
+        /// The agent's own words: more of them are added to it while it waits.
+        var isReply = false
     }
 
     private enum Phase: Equatable, Sendable {
@@ -102,11 +107,21 @@ public struct WalkingCoordinator: Sendable {
     public private(set) var agents: [Agent]
     private var phase = Phase.idle
     private var queue: [Utterance] = []
-    private var activities: [String: WalkingScreen.Activity] = [:]
+    private var activities: [String: WalkingActivity] = [:]
+    /// Agents with words in their turn so far.
+    private var spoke: Set<String> = []
+    /// Agents whose turn the user skipped: no more of it is spoken.
+    private var skipped: Set<String> = []
+    /// What each agent said in its turn so far, for "repeat".
+    private var turnText: [String: String] = [:]
+    /// The agent whose words were queued last; `nil` after anything else.
+    private var lastSpeaker: String?
     /// The agent a message without a name goes to after the button.
     private var lastAddressed: String?
     /// The last read-out of an agent, for "repeat".
     private var lastReadOut: Utterance?
+    /// `lastReadOut` is everything an agent said in a turn, not one stretch of it.
+    private var lastReadOutIsWholeTurn = false
 
     public init(agents: [Agent], configuration: Configuration = Configuration()) {
         self.agents = agents
@@ -127,28 +142,33 @@ public struct WalkingCoordinator: Sendable {
         case .pane(let id, let event):
             guard let agent = self.agent(id) else { return [] }
             switch event {
-            case .summary(let text):
-                self.enqueue(Utterance(text: "\(agent.name): \(text)", agent: id, invitesReply: true))
-            case .askingPermission:
+            case .said(let text):
+                return self.said(text, by: agent)
+            case .waiting:
                 self.activities[id] = .askingPermission
-                self.enqueue(Utterance(text: "\(agent.name) is waiting for permission.", agent: id, invitesReply: false))
-            case .finishedSilently:
-                self.enqueue(Utterance(text: "\(agent.name) finished, without a summary.", agent: id, invitesReply: true))
+                self.lastSpeaker = nil
+                self.enqueue(Utterance(text: "\(agent.name) is waiting for you.", agent: id, invitesReply: false))
+                return self.speakNextIfIdle()
+            case .finished:
+                return self.finished(agent)
             }
-            return self.speakNextIfIdle()
 
         case .activity(let id, let activity):
             self.activities[id] = activity
             return []
 
         case .notice(let text):
+            self.lastSpeaker = nil
             self.enqueue(Utterance(text: text, agent: nil, invitesReply: false))
             return self.speakNextIfIdle()
 
         case .speechFinished:
             switch self.phase {
             case .speaking(let utterance):
-                if utterance.agent != nil { self.lastReadOut = utterance }
+                if utterance.isReply, self.lastReadOut?.agent != utterance.agent || !self.lastReadOutIsWholeTurn {
+                    self.lastReadOut = utterance
+                    self.lastReadOutIsWholeTurn = false
+                }
                 if utterance.invitesReply {
                     self.phase = .listening(replyTo: utterance.agent)
                     return [.cue(.listening), .listen(window: self.configuration.replyWindow)]
@@ -186,8 +206,16 @@ public struct WalkingCoordinator: Sendable {
             case .idle:
                 self.phase = .listening(replyTo: nil)
                 return [.cue(.listening), .listen(window: self.configuration.buttonWindow)]
-            case .speaking:
-                // Skip. `speechFinished` follows and opens the microphone as usual.
+            case .speaking(var utterance):
+                // Skip. `speechFinished` follows.
+                if let agent = utterance.agent, utterance.isReply {
+                    // The rest of this turn is not wanted either, and the user has
+                    // something to say to that agent.
+                    if self.spoke.contains(agent) { self.skipped.insert(agent) }
+                    self.queue.removeAll { $0.agent == agent && $0.isReply }
+                    utterance.invitesReply = true
+                    self.phase = .speaking(utterance)
+                }
                 return [.stopSpeaking]
             case .listening:
                 return [.stopListening]
@@ -199,6 +227,54 @@ public struct WalkingCoordinator: Sendable {
                 return [.stopListening, .cue(.dropped)] + self.speakNextIfIdle()
             }
         }
+    }
+
+    // MARK: - What the agents say
+
+    private mutating func said(_ text: String, by agent: Agent) -> [Output] {
+        let id = agent.id
+        guard !self.skipped.contains(id) else { return [] }
+        self.turnText[id] = self.turnText[id].map { $0 + " " + text } ?? text
+        if let last = self.queue.indices.last, self.queue[last].agent == id, self.queue[last].isReply {
+            self.queue[last].text += " " + text
+        } else {
+            // The name again after someone else, and at the start of each turn.
+            let named = self.lastSpeaker == id && self.spoke.contains(id)
+            self.enqueue(Utterance(
+                text: named ? text : "\(agent.name): \(text)", agent: id, invitesReply: false, isReply: true))
+        }
+        self.lastSpeaker = id
+        self.spoke.insert(id)
+        return self.speakNextIfIdle()
+    }
+
+    /// The agent's turn is over: the microphone opens after its last words.
+    private mutating func finished(_ agent: Agent) -> [Output] {
+        let id = agent.id
+        let wasSkipped = self.skipped.remove(id) != nil
+        let spoke = self.spoke.remove(id) != nil
+        if let text = self.turnText.removeValue(forKey: id) {
+            self.lastReadOut = Utterance(text: "\(agent.name): \(text)", agent: id, invitesReply: true, isReply: true)
+            self.lastReadOutIsWholeTurn = true
+        }
+        if self.lastSpeaker == id { self.lastSpeaker = nil }
+
+        if let waiting = self.queue.lastIndex(where: { $0.agent == id && $0.isReply }) {
+            self.queue[waiting].invitesReply = true
+            return self.speakNextIfIdle()
+        }
+        if case .speaking(var utterance) = self.phase, utterance.agent == id, utterance.isReply {
+            utterance.invitesReply = true
+            self.phase = .speaking(utterance)
+            return []
+        }
+        if spoke, !wasSkipped, self.phase == .idle, self.queue.isEmpty {
+            // Its words are already spoken.
+            self.phase = .listening(replyTo: id)
+            return [.cue(.listening), .listen(window: self.configuration.replyWindow)]
+        }
+        self.enqueue(Utterance(text: "\(agent.name) finished.", agent: id, invitesReply: true))
+        return self.speakNextIfIdle()
     }
 
     // MARK: - What was said
@@ -257,6 +333,7 @@ public struct WalkingCoordinator: Sendable {
         }
         guard let target, self.agent(target) != nil else {
             let names = self.agents.map(\.name).joined(separator: ", ")
+            self.lastSpeaker = nil
             self.queue.insert(
                 Utterance(text: "Say the agent's name first: \(names).", agent: nil, invitesReply: false), at: 0)
             return [.cue(.dropped)] + self.speakNextIfIdle()
@@ -270,7 +347,7 @@ public struct WalkingCoordinator: Sendable {
 
     private mutating func deliver(_ message: String, to agent: String) -> [Output] {
         self.lastAddressed = agent
-        return [.send(agent: agent, text: WalkingMarker.outgoing(message)), .cue(.sent)] + self.speakNextIfIdle()
+        return [.send(agent: agent, text: WalkingMessage.outgoing(message)), .cue(.sent)] + self.speakNextIfIdle()
     }
 
     /// The agent whose name the transcript begins with, and the rest. The longest name

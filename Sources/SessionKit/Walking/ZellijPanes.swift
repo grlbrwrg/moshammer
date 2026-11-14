@@ -3,7 +3,7 @@ import Transport
 
 /// A terminal pane of a Zellij session, as walking mode addresses it (ADR 0023).
 public struct ZellijPane: Hashable, Sendable, Identifiable {
-    /// Zellij's own id, `terminal_<n>`: what `subscribe`, `paste` and `send-keys` take.
+    /// Zellij's own id, `terminal_<n>`: what `paste` and `send-keys` take.
     public var id: String
     public var tabName: String
     /// The pane's title: set by the program in it (Claude Code writes the conversation's
@@ -21,23 +21,6 @@ public struct ZellijPane: Hashable, Sendable, Identifiable {
         self.command = command
         self.isFocused = isFocused
     }
-
-    /// A guess, for pre-ticking the pane in the list; the user's choice decides.
-    ///
-    /// Claude Code titles its pane `✳ <topic>` when idle and with a braille spinner while
-    /// working; other agents are known by the command the pane was started with.
-    public var looksLikeAgent: Bool {
-        if let first = self.title.unicodeScalars.first,
-           first == "✳" || (0x2800...0x28FF).contains(first.value) {
-            return true
-        }
-        guard let command = self.command else { return false }
-        let program = command.split(separator: " ").first.map(String.init) ?? ""
-        let name = program.split(separator: "/").last.map(String.init) ?? program
-        return Self.agentPrograms.contains(name.lowercased())
-    }
-
-    static let agentPrograms: Set<String> = ["claude", "codex", "gemini", "aider", "opencode", "amp", "goose"]
 }
 
 /// The result of listing a Zellij session's panes.
@@ -58,28 +41,19 @@ public enum ZellijPaneListing: Equatable, Sendable {
 /// terminal connection, never keystrokes in it. That is what lets one connection follow
 /// and answer several panes without changing which one is in front.
 ///
-/// Checked against **Zellij 0.45.1** (`zellij action list-panes --help`, `zellij subscribe
-/// --help`, `zellij action paste --help`, and a run against Claude Code 2.1 in a detached
-/// session). `--pane-id` and `subscribe` came with 0.44.
+/// Checked against **Zellij 0.45.1** (`zellij action list-panes --help`, `zellij action
+/// paste --help`, and a run against Claude Code 2.1 in a detached session). `list-panes`
+/// and `--pane-id` came with 0.44.
 public enum ZellijPaneCommands {
     /// Lists the panes of `session` as JSON.
     public static func list(session: String) -> String {
         wrap(["zellij", "--session", session, "action", "list-panes", "--all", "--json"])
     }
 
-    /// Follows `panes`: one JSON object per line and rendered frame (`ZellijPaneEvent`),
-    /// until the channel is closed.
-    public static func subscribe(session: String, panes: [String]) -> String {
-        var words = ["zellij", "--session", session, "subscribe", "--format", "json"]
-        for pane in panes { words += ["--pane-id", pane] }
-        return tiedToInput(words)
-    }
-
     /// A long-lived command that ends when the channel closes.
     ///
     /// Without a PTY, sshd only closes the command's pipes when the channel goes away; a
-    /// `zellij subscribe` of a pane that shows nothing new would stay on the host until its
-    /// next write. So a helper reads standard input, which nothing is ever sent to, and
+    /// command that has nothing new to print would stay on the host until its next write. So a helper reads standard input, which nothing is ever sent to, and
     /// ends the command at its end. The helper holds none of the output pipes, so the
     /// channel closes as usual when the command ends by itself.
     ///
@@ -171,41 +145,11 @@ public enum ZellijPaneCommands {
     }
 }
 
-/// One line of `zellij subscribe --format json`.
-public enum ZellijPaneEvent: Equatable, Sendable {
-    /// The pane was rendered: its whole viewport, one string per row (padded with
-    /// spaces). The first event per pane has `isInitial`.
-    case update(pane: String, viewport: [String], isInitial: Bool)
-    case closed(pane: String)
-
-    /// `nil` for a line that is not an event we know (a shell greeting, a newer Zellij's
-    /// event): skipped, not an error.
-    public static func parse(line: some StringProtocol) -> ZellijPaneEvent? {
-        guard let object = try? JSONDecoder().decode(Wire.self, from: Data(line.utf8)) else { return nil }
-        switch object.event {
-        case "pane_update":
-            guard let pane = object.pane_id, let viewport = object.viewport else { return nil }
-            return .update(pane: pane, viewport: viewport, isInitial: object.is_initial ?? false)
-        case "pane_closed":
-            guard let pane = object.pane_id else { return nil }
-            return .closed(pane: pane)
-        default:
-            return nil
-        }
-    }
-
-    private struct Wire: Decodable {
-        var event: String
-        var pane_id: String?
-        var viewport: [String]?
-        var is_initial: Bool?
-    }
-}
-
 /// Cuts a byte stream into lines. Chunks from an exec channel end anywhere, also inside
 /// a UTF-8 sequence, so the cut is made on the bytes.
 public struct LineSplitter: Sendable {
-    /// A line longer than this is dropped whole (a frame of a 500 × 200 pane is ~100 kB).
+    /// A line longer than this is dropped whole (an agent's reply is a few kB; a tool
+    /// call that writes a large file can be far more, and says nothing).
     public var maxLineBytes: Int
     private var pending = Data()
     private var dropping = false

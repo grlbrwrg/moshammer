@@ -1,5 +1,9 @@
 # 0023 — Walking mode: agents are heard and answered by voice, through Zellij's own commands
 
+> **Changed by ADR 0024** (2026-11-14): the marked summary, the reading of the pane's screen
+> and `zellij subscribe` are gone. What Claude Code says is read from its own files on the
+> host. The rest of this record (side channel, talking back, voices, audio) stands.
+
 ## Context
 The app drives coding agents in Zellij. On a walk the phone is in a pocket: the maintainer wants
 to hear when an agent is done and what it says, and to answer by voice, for one or several

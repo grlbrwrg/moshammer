@@ -50,9 +50,10 @@ final class FakeWalkingHost: WalkingHost {
         for await _ in opened where storage.withLock({ $0.streams.count }) >= count { return }
     }
 
-    func frame(_ pane: String, _ rows: [String], initial: Bool = false) {
-        let object: [String: Any] = ["event": "pane_update", "pane_id": pane, "viewport": rows, "is_initial": initial]
-        let line = try! JSONSerialization.data(withJSONObject: object) + Data("\n".utf8)
+    /// The agent in `pane` wrote `text`.
+    func said(_ pane: Int, _ text: String) {
+        let entry: [String: Any] = ["type": "assistant", "message": ["content": [["type": "text", "text": text]]]]
+        let line = Data("T \(pane) ".utf8) + (try! JSONSerialization.data(withJSONObject: entry)) + Data("\n".utf8)
         storage.withLock { $0.streams.last }?.yield(line)
     }
 
@@ -72,37 +73,35 @@ final class FakeWalkingHost: WalkingHost {
         return events
     }
 
-    @Test func framesBecomeEventsPerPane() async {
+    @Test func linesBecomeEventsPerPane() async {
         let host = FakeWalkingHost()
-        let feed = WalkingFeed(host: host, session: "work", panes: ["terminal_1", "terminal_2"], now: { 0 })
+        let feed = WalkingFeed(host: host, session: "work", panes: ["terminal_1", "terminal_2", "terminal_3"], now: { 0 })
         var events = feed.events().makeAsyncIterator()
         await host.waitForStream(1)
-        #expect(host.streamCommands.first?.contains("subscribe") == true)
-        #expect(host.streamCommands.first?.contains("terminal_2") == true)
+        #expect(host.streamCommands.first == ClaudeSessionCommands.follow(
+            session: "work", panes: ["terminal_1", "terminal_2", "terminal_3"]))
 
-        host.frame("terminal_1", ["<<say", "Old.", "say>>", "❯ "], initial: true)
-        host.frame("terminal_2", ["❯ "], initial: true)
-        host.raw("a greeting that is not JSON\n")
-        host.frame("terminal_9", ["<<say", "Not ours.", "say>>"])
-        host.frame("terminal_2", ["✻ Herding…", "❯ "])
-        host.frame("terminal_2", ["<<say", "The tests", "pass.", "say>>", "❯ "])
-        host.frame("terminal_1", [" Do you want to proceed?", " ❯ 1. Yes"])
-        host.raw(#"{"event":"pane_closed","pane_id":"terminal_1"}"# + "\n")
-        #expect(await next(&events, 8) == [
+        host.raw("S 1 idle\nS 2 idle\nX 3\na greeting\nS 9 busy\n")
+        host.said(9, "Not ours.")
+        host.raw("S 2 busy\n")
+        host.said(2, "The tests\npass.\n\n```\ncode\n```\n\nAll of them.")
+        host.raw("S 1 waiting\nX 1\nX 3\nS 3 idle\n")
+        #expect(await next(&events, 10) == [
             .activity(pane: "terminal_1", .idle),
             .activity(pane: "terminal_2", .idle),
+            .noAgent("terminal_3"),
             .activity(pane: "terminal_2", .working),
-            .activity(pane: "terminal_2", .idle),
-            .pane("terminal_2", .summary("The tests pass.")),
+            .pane("terminal_2", .said("The tests pass.")),
+            .pane("terminal_2", .said("All of them.")),
             .activity(pane: "terminal_1", .askingPermission),
-            .pane("terminal_1", .askingPermission),
+            .pane("terminal_1", .waiting),
             .paneClosed("terminal_1"),
+            // Said once; an agent that comes to the pane later is followed.
+            .activity(pane: "terminal_3", .idle),
         ])
-        #expect(await feed.lastSummary(of: "terminal_1") == "Old.")
-        #expect(await feed.lastSummary(of: "terminal_2") == "The tests pass.")
     }
 
-    @Test func aLostStreamIsStartedAgainAndTheScreenThenIsOld() async {
+    @Test func aLostStreamIsStartedAgainAndTheStatusThenIsOld() async {
         let host = FakeWalkingHost()
         let slept = Mutex<[Duration]>([])
         let feed = WalkingFeed(
@@ -113,21 +112,22 @@ final class FakeWalkingHost: WalkingHost {
             })
         var events = feed.events().makeAsyncIterator()
         await host.waitForStream(1)
-        host.frame("terminal_1", ["❯ "], initial: true)
-        host.frame("terminal_1", ["<<say", "One.", "say>>"])
-        #expect(await next(&events, 2) == [.activity(pane: "terminal_1", .idle), .pane("terminal_1", .summary("One."))])
+        host.raw("S 1 idle\n")
+        host.said(1, "One.")
+        #expect(await next(&events, 2) == [.activity(pane: "terminal_1", .idle), .pane("terminal_1", .said("One."))])
 
         host.fail()
         await host.waitForStream(2)
-        // No frame yet: the next attempt fails too, and is not announced again.
+        // No line yet: the next attempt fails too, and is not announced again.
         host.fail()
         await host.waitForStream(3)
-        // While we were away the agent wrote another summary. It is on screen, not read.
-        host.frame("terminal_1", ["<<say", "One.", "say>>", "<<say", "Two.", "say>>"], initial: true)
-        host.frame("terminal_1", ["<<say", "One.", "say>>", "<<say", "Two.", "say>>", "<<say", "Three.", "say>>"])
-        #expect(await next(&events, 3) == [.interrupted, .resumed, .pane("terminal_1", .summary("Three."))])
+        // The agent is waiting when we are back: not announced, it may be old.
+        host.raw("S 1 waiting\n")
+        host.said(1, "Three.")
+        #expect(await next(&events, 4) == [
+            .interrupted, .resumed, .activity(pane: "terminal_1", .askingPermission), .pane("terminal_1", .said("Three.")),
+        ])
         #expect(slept.withLock { $0 } == [.seconds(1), .seconds(2)])
-        #expect(await feed.lastSummary(of: "terminal_1") == "Three.")
     }
 
     @Test func aHostThatNeverAnsweredIsUnreachableNotLost() async {
@@ -139,8 +139,8 @@ final class FakeWalkingHost: WalkingHost {
         await host.waitForStream(1)
         host.fail()
         await host.waitForStream(2)
-        host.frame("terminal_1", ["❯ "], initial: true)
-        #expect(await next(&events, 3) == [.unreachable, .resumed, .activity(pane: "terminal_1", .idle)])
+        host.raw("X 1\n")
+        #expect(await next(&events, 3) == [.unreachable, .resumed, .noAgent("terminal_1")])
         host.fail()
         #expect(await next(&events, 1) == [.interrupted])
     }
@@ -149,7 +149,7 @@ final class FakeWalkingHost: WalkingHost {
         #expect((0...7).map(WalkingFeed.retryDelay) == [1, 2, 4, 8, 16, 30, 30, 30].map(Duration.seconds))
     }
 
-    @Test func workThatEndsSilentlyIsReportedByTheTicker() async {
+    @Test func theEndOfATurnIsReportedByTheTicker() async {
         let host = FakeWalkingHost()
         let clock = Mutex(0.0)
         let feed = WalkingFeed(
@@ -157,14 +157,12 @@ final class FakeWalkingHost: WalkingHost {
             sleep: { _ in try await Task.sleep(for: .milliseconds(10)) })
         var events = feed.events().makeAsyncIterator()
         await host.waitForStream(1)
-        host.frame("terminal_1", ["❯ "], initial: true)
-        host.frame("terminal_1", ["✻ Herding…"])
-        host.frame("terminal_1", ["❯ "])
+        host.raw("S 1 idle\nS 1 busy\nS 1 idle\n")
         #expect(await next(&events, 3) == [
             .activity(pane: "terminal_1", .idle), .activity(pane: "terminal_1", .working), .activity(pane: "terminal_1", .idle),
         ])
         clock.withLock { $0 = 10 }
-        #expect(await next(&events, 1) == [.pane("terminal_1", .finishedSilently)])
+        #expect(await next(&events, 1) == [.pane("terminal_1", .finished(spoke: false))])
     }
 
     @Test func sendingPastesThenPressesEnter() async throws {
@@ -222,35 +220,50 @@ struct WalkingInteropTests {
             #expect(ZellijPaneCommands.parseList(stdout: gone.stdout, stderr: gone.stderrText, exitStatus: gone.exitStatus)
                 == .noSuchSession)
 
+            // No Claude Code on the test server: the pane's shell stands in for one, with
+            // the files Claude Code keeps (`ClaudeSessionCommands`).
+            let id = "0a0b0c0d-1111-4222-8333-\(String(name.dropFirst(5)).padding(toLength: 12, withPad: "0", startingAt: 0))"
+            let transcript = "$HOME/.claude/projects/-walk/\(id).jsonl"
             let feed = WalkingFeed(host: host, session: name, panes: [pane])
+            try await feed.send(
+                "mkdir -p ~/.claude/sessions ~/.claude/projects/-walk; : > \(transcript); "
+                    + #"echo '{"pid":'$$',"sessionId":""# + id + #"","status":"idle"}' > ~/.claude/sessions/$$.json"#,
+                to: pane)
+            try await Task.sleep(for: .seconds(1))
+            let discovered = try await host.run(ClaudeSessionCommands.discover(session: name))
+            #expect(ClaudeSessionCommands.parseDiscover(stdout: discovered.stdout) == [pane])
+
             let found = Task { () -> String? in
                 for await event in feed.events() {
-                    if case .pane(_, .summary(let text)) = event { return text }
+                    if case .pane(_, .said(let text)) = event { return text }
                 }
                 return nil
             }
-            // Let the first frame arrive: what is on screen before it is old.
-            try await Task.sleep(for: .seconds(2))
-            // The shell's echo of this line has no bare marker row; its output has.
-            try await feed.send(#"printf '%s\n' '<<say' "It's \$HOME, said" 'and done.' 'say>>'"#, to: pane)
+            // Let the follower find the conversation: what is in it before is old.
+            try await Task.sleep(for: .seconds(3))
+            try await feed.send(
+                #"printf '%s\n' '{"type":"assistant","message":{"content":[{"type":"text","text":"It is **said**."}]}}' >> "#
+                    + transcript,
+                to: pane)
             let timeout = Task {
                 try await Task.sleep(for: .seconds(30))
                 found.cancel()
             }
-            let summary = await found.value
+            let said = await found.value
             timeout.cancel()
-            #expect(summary == "It's $HOME, said and done.")
+            #expect(said == "It is said.")
 
-            // The stream's task has ended with `found`; no subscriber may be left on the host.
+            // The stream's task has ended with `found`; no follower may be left on the host.
             found.cancel()
             var left = "?"
             for _ in 0..<25 {
-                left = try await shell("ps -eo args | grep '[s]ubscribe' | grep -c \(name) || true").stdoutText
+                left = try await shell("ps -eo args | grep '[C]LAUDE_CODE_CHILD_SESSION' | grep -c \(name) || true").stdoutText
                     .trimmingCharacters(in: .whitespacesAndNewlines)
                 if left == "0" { break }
                 try await Task.sleep(for: .milliseconds(200))
             }
             #expect(left == "0")
+            _ = try? await shell("rm -f \(transcript) ~/.claude/sessions/*.json")
         } catch {
             _ = try? await shell("zellij kill-session \(name); zellij delete-session \(name)")
             await host.close()

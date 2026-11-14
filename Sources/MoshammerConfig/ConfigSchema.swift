@@ -74,7 +74,7 @@ public enum ConfigSchema {
                 Field("voice_defaults_v2", "boolean", default: "true (written by the app)",
                       "A marker, not a setting. Keep it as it is."),
                 Field("walking_mode", "boolean", default: "\(app.walkingMode)",
-                      "Offers walking mode: summaries from agents in Zellij panes are read aloud and answered by voice (ADR 0023)."),
+                      "Offers walking mode: what Claude Code says in Zellij panes is read aloud and answered by voice (ADR 0023, 0024)."),
                 Field("walking_read_back", "boolean", default: "\(app.walkingReadBack)",
                       "In walking mode, repeats a spoken message before it is sent; \"cancel\" or the headphone button drops it."),
                 Field("walking_voices", "table", default: "none", "Voices for walking mode: [app.walking_voices]."),

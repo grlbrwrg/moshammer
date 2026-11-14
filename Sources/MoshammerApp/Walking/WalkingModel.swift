@@ -16,7 +16,7 @@ import UIKit
 /// terminal sessions that the app may be suspended; the app lock only covers the screen).
 ///
 /// ## Privacy
-/// Summaries and transcripts pass through here and are neither logged nor kept: the only
+/// What the agents say and what the user replies pass through here and are neither logged nor kept: the only
 /// text held is the utterance being spoken right now and, for the screen, the user's last
 /// message with what became of it.
 @MainActor
@@ -39,7 +39,7 @@ final class WalkingModel: ObservableObject {
     struct AgentStatus: Identifiable, Equatable {
         let id: String
         let name: String
-        var activity = WalkingScreen.Activity.idle
+        var activity = WalkingActivity.idle
         /// The pane is gone.
         var isClosed = false
     }
@@ -105,6 +105,13 @@ final class WalkingModel: ObservableObject {
     /// its engine cannot be started; nothing runs then.
     func start() throws {
         guard pumps.isEmpty, !isEnded else { return }
+        let log = WalkingDiagnostics.shared
+        log.begin()
+        for target in targets {
+            let panes = target.panes.map { "\($0.name) = \($0.pane.id) (tab “\($0.pane.tabName)”)" }
+            log.add("following · session “\(target.session)” · \(panes.joined(separator: ", "))")
+        }
+        audio.onLog = { text in log.add(text) }
         audio.onInput = { [weak self] input in self?.input(input) }
         audio.onChange = { [weak self] in self?.audioChanged() }
         try audio.start()
@@ -140,11 +147,12 @@ final class WalkingModel: ObservableObject {
         input(.button)
     }
 
-    /// Ends the walk: the side channels are closed (which ends `zellij subscribe` on the
+    /// Ends the walk: the side channels are closed (which ends the followers on the
     /// hosts), the microphone and the audio session are given back, Now Playing is cleared.
     func end() {
         guard !isEnded else { return }
         isEnded = true
+        WalkingDiagnostics.shared.add("walk ended")
         if let terminationObserver { NotificationCenter.default.removeObserver(terminationObserver) }
         terminationObserver = nil
         for pump in pumps { pump.cancel() }
@@ -167,14 +175,23 @@ final class WalkingModel: ObservableObject {
             input(.pane(agent: agentID(pane), event))
         case .activity(let pane, let activity):
             let id = agentID(pane)
-            if let index = agents.firstIndex(where: { $0.id == id }) { agents[index].activity = activity }
+            if let index = agents.firstIndex(where: { $0.id == id }) {
+                agents[index].activity = activity
+                // A Claude Code was started in the pane again.
+                agents[index].isClosed = false
+            }
             input(.activity(agent: id, activity))
         case .paneClosed(let pane):
             let id = agentID(pane)
             guard let index = agents.firstIndex(where: { $0.id == id }), !agents[index].isClosed else { return }
             agents[index].isClosed = true
             agents[index].activity = .idle
-            input(.notice("\(agents[index].name) was closed."))
+            input(.notice("\(agents[index].name) has ended."))
+        case .noAgent(let pane):
+            let id = agentID(pane)
+            guard let index = agents.firstIndex(where: { $0.id == id }), !agents[index].isClosed else { return }
+            agents[index].isClosed = true
+            input(.notice("There is no Claude Code in \(agents[index].name)."))
         case .unreachable:
             if !lostHosts.contains(hostName) { lostHosts.append(hostName) }
             input(.notice("\(hostName) cannot be reached."))
@@ -189,6 +206,7 @@ final class WalkingModel: ObservableObject {
 
     private func input(_ input: WalkingCoordinator.Input) {
         guard !isEnded else { return }
+        WalkingDiagnostics.shared.add("in  · " + describe(input))
         var heard: String?
         if case .heard(let text) = input { heard = text }
         if case .button = input { askedByButton = true }
@@ -196,6 +214,7 @@ final class WalkingModel: ObservableObject {
         let silence = askedByButton ? "Nothing heard." : "No reply."
         if heard != nil { askedByButton = false }
         for output in coordinator.handle(input) {
+            WalkingDiagnostics.shared.add("out · " + describe(output))
             if case .send(let agent, let text) = output {
                 if let heard { lastExchange = "Sent to \(routes[agent]?.name ?? "?"): “\(heard)”" }
                 send(text, to: agent)
@@ -213,10 +232,46 @@ final class WalkingModel: ObservableObject {
         Task { [weak self] in
             do {
                 try await route.feed.send(text, to: route.pane)
+                WalkingDiagnostics.shared.add("typed into \(route.name) (\(route.pane))")
             } catch {
+                WalkingDiagnostics.shared.add("typing into \(route.name) (\(route.pane)) failed")
                 // The reason is not spoken: it may quote the host.
                 self?.input(.notice("The message to \(route.name) could not be sent."))
             }
+        }
+    }
+
+    // MARK: Log
+
+    private func name(_ agent: String?) -> String {
+        guard let agent else { return "the app" }
+        return routes[agent]?.name ?? agents.first { $0.id == agent }?.name ?? "?"
+    }
+
+    /// What the user said is written out; what an agent said is not, only how much.
+    private func describe(_ input: WalkingCoordinator.Input) -> String {
+        switch input {
+        case .pane(let agent, .said(let text)): "\(name(agent)) said \(text.count) characters"
+        case .pane(let agent, .waiting): "\(name(agent)) is waiting for the user"
+        case .pane(let agent, .finished(let spoke)): "\(name(agent)) finished its turn (\(spoke ? "with" : "without") words)"
+        case .activity(let agent, let activity): "\(name(agent)) is \(activity)"
+        case .notice(let text): "notice: \(text)"
+        case .speechFinished: "speech finished"
+        case .heard(let text): text.isEmpty ? "heard nothing" : "heard “\(text)”"
+        case .heardWhileSpeaking(let text): "heard while speaking “\(text)”"
+        case .button: "button"
+        }
+    }
+
+    private func describe(_ output: WalkingCoordinator.Output) -> String {
+        switch output {
+        case .speak(let text, let agent):
+            agent == nil ? "speak “\(text)”" : "speak \(text.count) characters of \(name(agent))"
+        case .stopSpeaking: "stop speaking"
+        case .listen(let window): "open the microphone, \(window) s for the first word"
+        case .stopListening: "close the microphone"
+        case .send(let agent, _): "send to \(name(agent))"
+        case .cue(let cue): "tone: \(cue)"
         }
     }
 

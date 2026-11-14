@@ -1581,7 +1581,7 @@ Not verifiable on Linux: how a guess that is taken back looks on the phone's dis
 its frame rate (here it is one chunk of output per frame of the server), remote programs
 other than bash, `less`, Zellij and a modal test editor, and real cellular jitter.
 
-## Walking mode (ADR 0023)
+## Walking mode (ADR 0023, 0024)
 
 A host with Zellij 0.44 or newer (`zellij --version`), reachable over SSH (also for a Mosh
 profile: the side channel is SSH). In one Zellij session, here `work`, two tabs named
@@ -1605,9 +1605,10 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
    missing, the screen offers "Download the English speech model" and shows the progress
    after a tap. "Start" stays disabled until that is done.
 4. 📱 Look at the list.
-   Expected: one section "<host name> · work" with three panes, each with tab name and
-   title. The two Claude Code panes are ticked, the shell is not. The ticked ones show
-   "Spoken name" (`backend`, `frontend`), a voice picker and a play button.
+   Expected: one section "<host name> · work" with the two Claude Code panes, each with
+   tab name and title, both ticked; the shell pane is not listed. Each shows "Spoken name"
+   (`backend`, `frontend`), a voice picker and a play button. (A Zellij session without a
+   Claude Code: "No Claude Code is running in the Zellij session …".)
 5. 📱 Untick both agents.
    Expected: "Start" is disabled. Tick them again; change one spoken name to `Server`.
 6. 📱 A session that is not a Zellij session (a profile with an empty startup command), open
@@ -1639,41 +1640,61 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
 12. 📱 Headphones on. "Start".
     Expected: the walking screen: both agents with "Idle", "Waiting", one large "Talk"
     button, "End walk". Music from another app stops. The lock screen shows "Walking mode ·
-    Moshammer" as Now Playing. Nothing on the agents' screens is read out.
+    Moshammer" as Now Playing. Nothing the agents said before is read out.
 13. 📱 Press the headphone button once.
     Expected: after a moment a short high tone; the screen says "Listening…" and the status
     bar shows the orange microphone dot. (Report how long the tone takes after the press.)
 14. 📱 After the tone say "backend, what is two plus two".
     Expected: about 1.5 s after the last word, two rising notes. On the host, the `backend`
-    pane has the message "what is two plus two" followed by the walking-mode instruction in
+    pane has the message "what is two plus two" followed by the walking-mode hint in
     brackets, and Claude answers. The `frontend` pane got nothing.
 15. 📱 Wait for the answer.
-    Expected: "backend: …" with the summary, in backend's voice; the screen shows "Speaking"
-    and the text. Then the high tone and "Listening…" for about 5 s.
+    Expected: "backend: …" with the whole answer, in backend's voice, within about two
+    seconds of it appearing in the pane; the screen shows "Speaking" and the text. About
+    two seconds after the agent finished and the voice ended: the high tone and
+    "Listening…" for about 5 s.
 16. 📱 In that window say "and times three".
     Expected: two rising notes; the message arrives in the `backend` pane (the agent that
-    just spoke) without saying its name, again with the instruction appended.
+    just spoke) without saying its name, again with the hint appended.
 17. 📱 Let the next read-out end and say nothing.
     Expected: after about 5 s two falling notes; nothing is sent; "Waiting".
 18. 📱 Button, then "frontend, say hello".
-    Expected: the message goes to `frontend`; its summary is read as "frontend: …" in
+    Expected: the message goes to `frontend`; its answer is read as "frontend: …" in
     frontend's voice, audibly different from backend's.
 19. 📱 Button, "repeat".
     Expected: the last read-out is spoken again. Nothing is typed into a pane.
 20. 📱 Button, "status".
     Expected: "backend is idle. frontend is idle." (or "working") in the default voice.
-21. 📱 Give `backend` a longer task by voice; while its summary is read, press the headphone
-    button (or "Skip" on screen).
-    Expected: the speech stops at once; the tone follows and the microphone opens. Say
-    "skip": nothing is sent.
+21. 📱 Button, "backend, explain how a shell loop works, with an example in a code block and a
+    small table".
+    Expected: the explanation is read paragraph by paragraph; the code is left out; the
+    table is read row by row; no "star", "hash" or "backtick" is spoken.
+21a. 📱 Give `backend` a task by voice in which it works in several steps and says something
+    between them ("look at the last three commits, one after the other, and tell me about
+    each before you look at the next").
+    Expected: each remark is read shortly after it appears, the name only before the
+    first; the microphone opens only after the last one, when the agent is idle.
+21b. 📱 The same; while it is read, press the headphone button (or "Skip" on screen).
+    Expected: the speech stops at once; the tone follows and the microphone opens for
+    `backend`. Say "skip": nothing is sent. Nothing more of that turn is read; when the
+    agent is done: "backend finished." and the tone.
 22. 📱 Ask `backend` by voice for something that needs a permission (for example "create a
     file called walk dot txt in the temp folder").
-    Expected: "backend is waiting for permission." is spoken once; the screen shows "Needs
+    Expected: "backend is waiting for you." is spoken once; the screen shows "Needs
     permission" for it; the microphone does not open. Answer the question on the host or
     in the terminal later.
-23. 📱 Type a message into an agent's pane by hand in a way that it ends without a summary
-    (no instruction), with a walk on.
-    Expected: about 2 s after it finished: "… finished, without a summary."
+23. 📱 Type a message into an agent's pane by hand, with a walk on.
+    Expected: its answer is read like any other. An answer that is only a code block, or a
+    turn without words: "… finished." about 2 s after it ended.
+23a. 📱 In an agent's pane run `/clear`, then give it a message by voice.
+    Expected: the answer is read (the agent's new conversation is followed).
+
+23b. 📱 On the walking screen tap "Copy log" and paste it into a note.
+    Expected: one line per event with seconds since the start: the audio route, "button",
+    "mic · open after … s", "mic · partial “…”" lines with what you said, "heard “…”",
+    "send to backend", "typed into backend (terminal_…)", "backend said … characters".
+    Nothing an agent said is in it. After "End walk", the start screen offers "Copy the
+    last walk's log" with the same content; after quitting the app it does not.
 
 ### D. Read back
 
@@ -1690,8 +1711,8 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
 
 27. 📱 Start a walk, give `backend` a task by voice that takes a few minutes or, simpler:
     lock the phone, put it in a pocket, and after 15 minutes have someone (or a `sleep 900`
-    followed by a prompt typed beforehand) make an agent finish a turn with a summary.
-    Expected: the summary is read through the headphones with the phone still locked; the
+    followed by a prompt typed beforehand) make an agent finish a turn.
+    Expected: its answer is read through the headphones with the phone still locked; the
     reply in the listen window reaches the pane. Report the time if nothing was read.
 28. 📱 With the phone locked, press the headphone button and speak a message.
     Expected: as in steps 13 and 14, without touching the phone.
@@ -1711,17 +1732,18 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     and the button works.
 33. 📱 Disconnect the headphones (AirPods into the case, or unplug) while "Waiting", then
     make an agent finish a turn.
-    Expected: no crash; the summary is read from the phone's speaker and the walk goes on.
+    Expected: no crash; the answer is read from the phone's speaker and the walk goes on.
     Connect the headphones again: the next read-out is in the headphones and the button
     works. Then repeat with the headphones taken off during a read-out and during
     "Listening…": the walk is never stuck (the button always gets it going).
 34. 📱 Airplane mode on (Wi-Fi off too) during a walk.
     Expected: within about a minute "Connection to <host name> lost." is spoken; the
     screen says "No connection to …". Airplane mode off: "Connection to <host name> is back."
-    within about half a minute; what is on the agents' screens at that moment is not read
-    out; the next summary is.
-35. 📱 Close an agent's pane on the host (`exit` in it) during a walk.
-    Expected: "<name> was closed."; the screen shows "Closed" for it.
+    within about half a minute; what the agents said meanwhile is not read out; what they
+    say next is.
+35. 📱 End Claude Code in an agent's pane on the host (`/exit`) during a walk.
+    Expected: "<name> has ended." within a few seconds; the screen shows "Closed" for it.
+    Start `claude` in the pane again: the screen shows "Idle" and its answers are read.
 
 ### G. Ending
 
@@ -1731,12 +1753,12 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     app. The terminal sessions work as before.
 37. On the host, right after step 36:
     ```sh
-    ps -eo pid,args | grep '[z]ellij.*subscribe'
+    ps -eo pid,args | grep '[Z]ELLIJ_SESSION_NAME'
     ```
-    Expected: no output. (During a walk the same command shows one `zellij … subscribe` per
+    Expected: no output. (During a walk the same command shows one `sh -c …` follower per
     Zellij session.)
 38. 📱 Start a walk and swipe the app away in the app switcher. Run the `ps` line again.
-    Expected: no `subscribe` process is left a few seconds later.
+    Expected: no follower is left a few seconds later.
 39. 📱 After a walk: dictate with the key bar's mic key in the terminal.
     Expected: dictation works exactly as before walking mode existed.
 
@@ -1744,5 +1766,5 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
 headphone button reach the app at all with these headphones, and the delay to the tone),
 step 27 (is the app still alive after 15 silent minutes), steps 31–33, and how the voice
 and your own speech sound through the headphones during a walk.
-Not verifiable on Linux: everything in this section except the pane list, the summaries
-and the routing of messages (`swift test --filter Walking`); the app code was only compiled.
+Not verifiable on Linux: everything in this section except the pane list, the following
+of Claude Code's files, what is read and the routing of messages (`swift test --filter "Walking|Claude"`); the app code was only compiled.

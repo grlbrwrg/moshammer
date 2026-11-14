@@ -203,12 +203,26 @@ final class WalkingSetup: ObservableObject {
                 finish(id, state: .unavailable(Self.reason(listing, group: group)))
                 return
             }
+            // Only a pane with a Claude Code in it can be followed: what the agent says is
+            // read from Claude Code's own files (`ClaudeSessionCommands`).
+            let found = try await host.run(ClaudeSessionCommands.discover(session: group.session))
+            let agents = ClaudeSessionCommands.parseDiscover(stdout: found.stdout)
+            let followable = panes.filter { agents.contains($0.id) }
+            guard !followable.isEmpty else {
+                await host.close()
+                finish(
+                    id,
+                    state: .unavailable(
+                        "No Claude Code is running in the Zellij session “\(group.session)” on \(group.profile.host). "
+                            + "Walking mode reads what Claude Code says."))
+                return
+            }
             guard let index = groups.firstIndex(where: { $0.id == id }) else {
                 await host.close()
                 return
             }
             groups[index].host = host
-            groups[index].rows = panes.map { Row(pane: $0, isChosen: $0.looksLikeAgent, name: "") }
+            groups[index].rows = followable.map { Row(pane: $0, isChosen: true, name: "") }
             groups[index].state = .listed
             proposeNames()
         } catch {

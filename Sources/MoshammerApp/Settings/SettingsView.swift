@@ -94,7 +94,7 @@ struct SettingsView: View {
         } header: {
             Text("Walking mode")
         } footer: {
-            Text("For a walk with the phone in a pocket: agents in the Zellij panes you choose end their replies with a short summary, which is read aloud, and you answer by voice or after the headphone button. Start it from the home screen or the session drawer while a session is open. The host needs Zellij 0.44 or newer. Read back: a message is repeated before it is sent, and “cancel” or the headphone button drops it.")
+            Text("For a walk with the phone in a pocket: what Claude Code says in the Zellij panes you choose is read aloud, without code blocks, and you answer by voice or after the headphone button. Start it from the home screen or the session drawer while a session is open. The host needs Zellij 0.44 or newer and Linux. Read back: a message is repeated before it is sent, and “cancel” or the headphone button drops it.")
         }
     }
 
