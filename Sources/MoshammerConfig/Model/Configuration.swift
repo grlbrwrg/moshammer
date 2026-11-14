@@ -76,11 +76,23 @@ public struct AppSettings: Sendable, Equatable {
     /// chosen or not; a file without this flag gets its `review` profiles changed to
     /// `auto_send` once, on load (`Configuration.upgradeVoiceDefaults`). Written when `true`.
     public var voiceDefaultsV2: Bool
+    /// Offers walking mode: summaries from agents in Zellij panes are read aloud and answered
+    /// by voice (ADR 0023). Optional in the file; default `false`.
+    public var walkingMode: Bool
+    /// In walking mode, repeats a spoken message before it is sent; "cancel" or the headphone
+    /// button drops it. Optional in the file; default `false`.
+    public var walkingReadBack: Bool
+    /// `[app.walking_voices]`: in walking mode, the voice that reads a Zellij tab's or session's
+    /// agents. Key: `"<zellij session>/<tab name>"` for a tab, `"<zellij session>"` for a whole
+    /// session (a tab's entry wins over its session's). Value: an iOS speech voice identifier.
+    /// Optional in the file; default empty.
+    public var walkingVoices: [String: String]
     public var extra: TOMLTable
 
     public init(lockTimeoutSeconds: Int = 60, lockEnabled: Bool = true, linkOpenMode: LinkOpenMode = .inApp,
                 defaultProfile: String? = nil, keybarHaptics: Bool = true, outputFPS: Int = AppSettings.defaultOutputFPS,
-                voiceDefaultsV2: Bool = true, extra: TOMLTable = [:]) {
+                voiceDefaultsV2: Bool = true, walkingMode: Bool = false, walkingReadBack: Bool = false,
+                walkingVoices: [String: String] = [:], extra: TOMLTable = [:]) {
         self.lockTimeoutSeconds = lockTimeoutSeconds
         self.lockEnabled = lockEnabled
         self.linkOpenMode = linkOpenMode
@@ -88,6 +100,9 @@ public struct AppSettings: Sendable, Equatable {
         self.keybarHaptics = keybarHaptics
         self.outputFPS = outputFPS
         self.voiceDefaultsV2 = voiceDefaultsV2
+        self.walkingMode = walkingMode
+        self.walkingReadBack = walkingReadBack
+        self.walkingVoices = walkingVoices
         self.extra = extra
     }
 }
@@ -187,13 +202,27 @@ extension Configuration {
 extension AppSettings {
     static func decode(_ t: TOMLTable, path: String, log: IssueLog) -> AppSettings {
         var r = TableReader(t, path: path, log: log)
+        // An entry that is not a string is an error and is left out; empty keys and values are
+        // kept for `validate`.
+        var voices: [String: String] = [:]
+        let voicesPath = r.at("walking_voices")
+        for (key, value) in r.table("walking_voices") ?? [:] {
+            if case .string(let voice) = value {
+                voices[key] = voice
+            } else {
+                log.error(Path.key(voicesPath, key), "must be a string (a voice identifier), found \(value.typeName)")
+            }
+        }
         return AppSettings(lockTimeoutSeconds: r.int("lock_timeout_seconds", default: 60),
                            lockEnabled: r.bool("lock_enabled", default: true),
                            linkOpenMode: r.enumValue("link_open_mode", default: .inApp),
                            defaultProfile: r.string("default_profile"),
                            keybarHaptics: r.bool("keybar_haptics", default: true),
                            outputFPS: r.int("output_fps", default: defaultOutputFPS),
-                           voiceDefaultsV2: r.bool("voice_defaults_v2", default: false), extra: r.extra())
+                           voiceDefaultsV2: r.bool("voice_defaults_v2", default: false),
+                           walkingMode: r.bool("walking_mode", default: false),
+                           walkingReadBack: r.bool("walking_read_back", default: false),
+                           walkingVoices: voices, extra: r.extra())
     }
 
     func toTOML() -> AnyTOML {
@@ -205,6 +234,11 @@ extension AppSettings {
         if !keybarHaptics { t["keybar_haptics"] = .boolean(false) }
         if outputFPS != Self.defaultOutputFPS { t["output_fps"] = .integer(Int64(outputFPS)) }
         if voiceDefaultsV2 { t["voice_defaults_v2"] = .boolean(true) }
+        // Written only when on, so files from before the settings existed stay byte-identical.
+        if walkingMode { t["walking_mode"] = .boolean(true) }
+        if walkingReadBack { t["walking_read_back"] = .boolean(true) }
+        // The emitter sorts the keys, so the file is stable.
+        if !walkingVoices.isEmpty { t["walking_voices"] = .table(walkingVoices.mapValues { .string($0) }) }
         return .table(extra.merging(known: t))
     }
 }

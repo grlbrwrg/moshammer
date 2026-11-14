@@ -119,6 +119,8 @@ struct ConfigChangeSummaryTests {
         new.app.lockEnabled = false
         new.app.linkOpenMode = .system
         new.app.keybarHaptics = false
+        new.app.walkingMode = true
+        new.app.walkingReadBack = true
         // scroll_mode is referenced by the default key bar; the summary does not validate.
         let summary = old.changes(to: new)
         #expect(lines(summary, "Gesture maps") == [
@@ -135,8 +137,26 @@ struct ConfigChangeSummaryTests {
         ])
         #expect(lines(summary, "App settings") == [
             "! lock_enabled true → false", "! link_open_mode in_app → system", "keybar_haptics true → false",
+            "walking_mode false → true", "walking_read_back false → true",
         ])
         #expect(summary.groups.map(\.title) == ["Gesture maps", "Zellij actions", "Themes", "App settings"])
+    }
+
+    @Test func walkingVoicesAreListedPerEntry() {
+        var old = base()
+        old.app.walkingVoices = ["work": "com.apple.voice.compact.en-GB.Daniel", "home/notes": "com.apple.voice.compact.en-US.Samantha",
+                                 "play": "com.apple.voice.compact.en-GB.Daniel"]
+        var new = old
+        new.app.walkingVoices["work/backend"] = "com.apple.voice.enhanced.en-US.Ava"
+        new.app.walkingVoices["work"] = "com.apple.voice.enhanced.en-US.Ava"
+        new.app.walkingVoices["home/notes"] = nil
+        #expect(lines(old.changes(to: new), "App settings") == [
+            "walking_voices \"home/notes\" removed (was: \"com.apple.voice.compact.en-US.Samantha\")",
+            "walking_voices \"work\" now \"com.apple.voice.enhanced.en-US.Ava\" (was: \"com.apple.voice.compact.en-GB.Daniel\")",
+            "walking_voices \"work/backend\" added: \"com.apple.voice.enhanced.en-US.Ava\"",
+        ])
+        #expect(old.changes(to: new).groups.map(\.title) == ["App settings"])
+        #expect(old.changes(to: old).isEmpty)
     }
 
     @Test func unknownKeysAreMentioned() {

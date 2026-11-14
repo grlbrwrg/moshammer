@@ -212,4 +212,116 @@ import Testing
         #expect(errorPaths(issues(defaultTOML().replacingOccurrences(of: "[app]\n", with: "[app]\nkeybar_haptics = \"yes\"\n")))
             == ["app.keybar_haptics"])
     }
+
+    // MARK: app.walking_mode, app.walking_read_back
+
+    @Test func walkingSettingsDefaultToOffAndRoundTrip() throws {
+        #expect(!AppSettings().walkingMode)
+        #expect(!AppSettings().walkingReadBack)
+        let fresh = try load(defaultTOML()).configuration.app
+        #expect(!fresh.walkingMode)
+        #expect(!fresh.walkingReadBack)
+        // The defaults are not written, so existing files stay byte-identical.
+        #expect(!ConfigCodec.encode(Presets.defaultConfiguration).contains("walking"))
+
+        var config = Presets.defaultConfiguration
+        config.app.walkingMode = true
+        var text = ConfigCodec.encode(config)
+        #expect(text.contains("walking_mode = true"))
+        #expect(!text.contains("walking_read_back"))
+        var loaded = try load(text)
+        #expect(loaded.configuration == config)
+        #expect(loaded.warnings.isEmpty)
+
+        config.app.walkingMode = false
+        config.app.walkingReadBack = true
+        text = ConfigCodec.encode(config)
+        #expect(text.contains("walking_read_back = true"))
+        #expect(!text.contains("walking_mode"))
+        loaded = try load(text)
+        #expect(loaded.configuration == config)
+        #expect(loaded.warnings.isEmpty)
+
+        config.app.walkingMode = true
+        loaded = try load(ConfigCodec.encode(config))
+        #expect(loaded.configuration == config)
+        #expect(loaded.configuration.app.walkingMode)
+        #expect(loaded.configuration.app.walkingReadBack)
+    }
+
+    @Test func walkingSettingsAcceptAnExplicitFalseAndRefuseOtherTypes() throws {
+        let off = try load(defaultTOML().replacingOccurrences(
+            of: "[app]\n", with: "[app]\nwalking_mode = false\nwalking_read_back = false\n"))
+        #expect(!off.configuration.app.walkingMode)
+        #expect(!off.configuration.app.walkingReadBack)
+        #expect(off.warnings.isEmpty)
+        #expect(errorPaths(issues(defaultTOML().replacingOccurrences(of: "[app]\n", with: "[app]\nwalking_mode = \"yes\"\n")))
+            == ["app.walking_mode"])
+        #expect(errorPaths(issues(defaultTOML().replacingOccurrences(of: "[app]\n", with: "[app]\nwalking_read_back = 1\n")))
+            == ["app.walking_read_back"])
+    }
+
+    // MARK: app.walking_voices
+
+    private let ava = "com.apple.voice.enhanced.en-US.Ava"
+    private let daniel = "com.apple.voice.compact.en-GB.Daniel"
+
+    @Test func walkingVoicesDefaultToNoneAndAreNotWritten() throws {
+        #expect(AppSettings().walkingVoices.isEmpty)
+        #expect(try load(defaultTOML()).configuration.app.walkingVoices.isEmpty)
+        #expect(!ConfigCodec.encode(Presets.defaultConfiguration).contains("walking_voices"))
+        #expect(AppSettings().toTOML().tableValue?["walking_voices"] == nil)
+        // An empty table in a hand-kept file loads, and is not written back.
+        let empty = try load(defaultTOML(appending: "[app.walking_voices]\n"))
+        #expect(empty.configuration.app.walkingVoices.isEmpty)
+        #expect(empty.warnings.isEmpty)
+        #expect(!ConfigCodec.encode(empty.configuration).contains("walking_voices"))
+    }
+
+    @Test func walkingVoicesRoundTripSortedAndAreNotUnknownKeys() throws {
+        var config = Presets.defaultConfiguration
+        config.app.walkingVoices = ["work/backend": ava, "work": daniel, "my session/tab one": ava, "Alpha": daniel]
+        let text = ConfigCodec.encode(config)
+        #expect(text.contains("""
+            [app.walking_voices]
+            Alpha = "\(daniel)"
+            "my session/tab one" = "\(ava)"
+            work = "\(daniel)"
+            "work/backend" = "\(ava)"
+
+            """))
+        let loaded = try load(text)
+        #expect(loaded.configuration == config)
+        #expect(loaded.warnings.isEmpty)
+        #expect(loaded.configuration.app.extra.isEmpty)
+        #expect(ConfigCodec.encode(loaded.configuration) == text)
+
+        // As written by hand, in the form of the documentation.
+        let byHand = try load(defaultTOML(appending: """
+            [app.walking_voices]
+            "work/backend" = "\(ava)"
+            "work" = "\(daniel)"
+
+            """))
+        #expect(byHand.configuration.app.walkingVoices == ["work/backend": ava, "work": daniel])
+        #expect(byHand.warnings.isEmpty)
+    }
+
+    @Test func walkingVoicesRefuseWrongTypesAndEmptyEntries() {
+        func paths(_ app: String) -> [String] {
+            errorPaths(issues(defaultTOML().replacingOccurrences(of: "[app]\n", with: "[app]\n\(app)\n")))
+        }
+        #expect(paths("walking_voices = \"Ava\"") == ["app.walking_voices"])
+        #expect(paths("walking_voices = [\"Ava\"]") == ["app.walking_voices"])
+        #expect(paths("walking_voices = { \"work/backend\" = 3 }") == ["app.walking_voices.\"work/backend\""])
+        #expect(paths("walking_voices = { work = true, \"work/backend\" = \"\(ava)\" }") == ["app.walking_voices.work"])
+        #expect(paths("walking_voices = { work = { voice = \"\(ava)\" } }") == ["app.walking_voices.work"])
+        #expect(paths("walking_voices = { work = \"\" }") == ["app.walking_voices.work"])
+
+        var config = Presets.defaultConfiguration
+        config.app.walkingVoices = ["work": ava]
+        #expect(config.validate().isEmpty)
+        config.app.walkingVoices = ["work": ava, "": daniel, "work/backend": ""]
+        #expect(errorPaths(config.validate()) == ["app.walking_voices.\"\"", "app.walking_voices.\"work/backend\""])
+    }
 }

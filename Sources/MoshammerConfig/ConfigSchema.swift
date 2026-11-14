@@ -33,7 +33,8 @@ public enum ConfigSchema {
         public var path: [String]
         public var summary: String
         public var fields: [Field]
-        /// The table's keys are names chosen by the user (`[zellij_actions]`); each value is an action.
+        /// The table's keys are names chosen by the user: `[zellij_actions]` (each value is an
+        /// action) and `[app.walking_voices]` (each value is a string).
         public var hasFreeKeys = false
     }
 
@@ -72,7 +73,15 @@ public enum ConfigSchema {
                       "The most frames a second in which remote output is drawn; 10 to 120, 120 = no limit. Lower saves battery; typing and local scrolling are not limited."),
                 Field("voice_defaults_v2", "boolean", default: "true (written by the app)",
                       "A marker, not a setting. Keep it as it is."),
+                Field("walking_mode", "boolean", default: "\(app.walkingMode)",
+                      "Offers walking mode: summaries from agents in Zellij panes are read aloud and answered by voice (ADR 0023)."),
+                Field("walking_read_back", "boolean", default: "\(app.walkingReadBack)",
+                      "In walking mode, repeats a spoken message before it is sent; \"cancel\" or the headphone button drops it."),
+                Field("walking_voices", "table", default: "none", "Voices for walking mode: [app.walking_voices]."),
             ]),
+            Table(header: "[app.walking_voices]", path: ["app", "walking_voices"],
+                  summary: "\"<zellij session>/<tab name>\" = \"<voice identifier>\", or \"<zellij session>\" = \"<voice identifier>\" for a whole session. In walking mode, the voice that reads a Zellij tab's or session's agents. A tab's entry wins over its session's. Voices are chosen on the walking mode start screen.",
+                  fields: [], hasFreeKeys: true),
             Table(header: "[zellij_actions]", path: ["zellij_actions"],
                   summary: "name = action. Names follow the id rule. Only key, text and sequence actions. Referred to as { zellij = \"name\" }.",
                   fields: [], hasFreeKeys: true),

@@ -8,6 +8,9 @@ struct ConfigSchemaTests {
     private func everything() throws -> Configuration {
         var c = try ConfigCodec.decode(try Fixture.read("full-example.toml")).configuration
         c.app.keybarHaptics = false
+        c.app.walkingMode = true
+        c.app.walkingReadBack = true
+        c.app.walkingVoices = ["work/backend": "com.apple.voice.enhanced.en-US.Ava"]
         c.app.outputFPS = 60
         c.app.lockEnabled = false
         c.themes[0].selection = "#112233"
@@ -127,6 +130,8 @@ struct ConfigAgentInstructionsTests {
         // model; here, the copied text against both).
         var c = try ConfigCodec.decode(try Fixture.read("full-example.toml")).configuration
         c.app.keybarHaptics = false
+        c.app.walkingMode = true
+        c.app.walkingReadBack = true
         c.themes[0].selection = "#112233"
         c.profiles[0].scroll.up = .key("up")
         c.profiles[0].scroll.down = .key("down")

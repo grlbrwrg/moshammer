@@ -548,6 +548,18 @@ private enum ChangeBuilder {
         f.field("default_profile", o.defaultProfile, n.defaultProfile, opt)
         f.field("keybar_haptics", o.keybarHaptics, n.keybarHaptics) { "\($0)" }
         f.field("output_fps", o.outputFPS, n.outputFPS) { "\($0)" }
+        f.field("walking_mode", o.walkingMode, n.walkingMode) { "\($0)" }
+        f.field("walking_read_back", o.walkingReadBack, n.walkingReadBack) { "\($0)" }
+        for key in Set(o.walkingVoices.keys).union(n.walkingVoices.keys).sorted() {
+            let name = "walking_voices \(q(key))"
+            switch (o.walkingVoices[key], n.walkingVoices[key]) {
+            case (nil, let new?): f.lines.append(Line("\(f.prefix): \(name) added: \(q(new))"))
+            case (let old?, nil): f.lines.append(Line("\(f.prefix): \(name) removed (was: \(q(old)))"))
+            case (let old?, let new?) where old != new:
+                f.lines.append(Line("\(f.prefix): \(name) now \(q(new)) (was: \(q(old)))"))
+            default: break
+            }
+        }
         f.extra(o.extra, n.extra)
         return f.lines.map { Line(String($0.text.dropFirst("app: ".count)), sensitive: $0.sensitive) }
     }

@@ -33,6 +33,14 @@ extension Configuration {
         if let d = app.defaultProfile, profile(id: d) == nil {
             log.error("app.default_profile", "refers to profile \"\(d)\", which does not exist\(Self.choices(profiles.map(\.id)))")
         }
+        for key in app.walkingVoices.keys.sorted() {
+            let p = Path.key("app.walking_voices", key)
+            if key.isEmpty {
+                log.error(p, "has an empty name; use \"<zellij session>/<tab name>\" or \"<zellij session>\"")
+            } else if app.walkingVoices[key]!.isEmpty {
+                log.error(p, "has no voice; give a voice identifier or remove the entry")
+            }
+        }
 
         // [zellij_actions]
         for name in zellijActions.keys.sorted() {
