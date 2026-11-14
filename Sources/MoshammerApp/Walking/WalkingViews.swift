@@ -366,6 +366,13 @@ struct WalkingView: View {
                     .foregroundStyle(Color.warningText)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
+            if let exchange = walk.lastExchange {
+                Text(exchange)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
             if let problem = walk.problem {
                 Label(problem, systemImage: "exclamationmark.triangle")
                     .font(.callout)

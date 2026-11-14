@@ -259,6 +259,9 @@ final class WalkingAudio: NSObject {
         synthesizer.usesApplicationAudioSession = true
         recognizer.usesExternalAudioSession = true
         recognizer.onEvent = { [weak self] event in self?.handle(event) }
+        // The model is loaded before the microphone is wanted: otherwise the first words
+        // after the button are lost while it loads.
+        recognizer.prewarm(.en)
         observeAudio()
         claimRemoteCommands()
     }
@@ -459,6 +462,9 @@ final class WalkingAudio: NSObject {
         listeningCuePending = false
         activity = .idle
         deliver(.heard(text))
+        // Ready for the next time (a no-op while a capture is still being closed; the
+        // next read-out asks again).
+        recognizer.prewarm(.en)
     }
 
     // MARK: Interruptions and route changes

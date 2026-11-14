@@ -68,6 +68,18 @@ import Testing
         #expect(c.handle(.heard("app: Build it")) == [.send(agent: "a", text: "Build it" + instruction), .cue(.sent)])
     }
 
+    @Test(arguments: ["PM, give me a status update", "P.M. give me a status update", "p m give me a status update", "Pm: give me a status update"])
+    func aNameIsHeardHoweverItIsSpelled(transcript: String) {
+        var c = WalkingCoordinator(agents: [.init(id: "p", name: "PM"), .init(id: "b", name: "Backend")])
+        _ = c.handle(.button)
+        #expect(c.handle(.heard(transcript)) == [.send(agent: "p", text: "give me a status update" + instruction), .cue(.sent)])
+        _ = c.handle(.button)
+        #expect(c.handle(.heard("Back end, run the tests")) == [.send(agent: "b", text: "run the tests" + instruction), .cue(.sent)])
+        // A word that only begins like a name is not one.
+        _ = c.handle(.button)
+        #expect(c.handle(.heard("Backends are slow")) == [.send(agent: "b", text: "Backends are slow" + instruction), .cue(.sent)])
+    }
+
     @Test func theLongestNameWins() {
         var c = WalkingCoordinator(agents: [
             .init(id: "1", name: "Back end"), .init(id: "2", name: "Back end two"),

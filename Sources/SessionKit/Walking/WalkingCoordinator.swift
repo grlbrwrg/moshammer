@@ -275,21 +275,35 @@ public struct WalkingCoordinator: Sendable {
 
     /// The agent whose name the transcript begins with, and the rest. The longest name
     /// wins ("back end two" before "back end").
+    ///
+    /// Names are compared as letters and digits run together, so that a recogniser's
+    /// spelling does not matter: "PM" is also heard as "P.M." or "p m", "Backend" as
+    /// "back end".
     private func leadingName(in transcript: String) -> (Agent, String)? {
         let spoken = Self.words(transcript)
-        let candidates = self.agents
-            .map { ($0, Self.words($0.name)) }
-            .filter { !$0.1.isEmpty && spoken.starts(with: $0.1) }
-            .sorted { $0.1.count > $1.1.count }
-        guard let (agent, nameWords) = candidates.first else { return nil }
+        var best: (agent: Agent, words: Int, length: Int)?
+        for agent in self.agents {
+            let name = Self.words(agent.name).joined()
+            guard !name.isEmpty else { continue }
+            var joined = ""
+            for (index, word) in spoken.enumerated() {
+                joined += word
+                guard name.hasPrefix(joined) else { break }
+                if joined == name {
+                    if best == nil || name.count > best!.length { best = (agent, index + 1, name.count) }
+                    break
+                }
+            }
+        }
+        guard let best else { return nil }
         // Drop as many words from the original text, keeping its spelling.
         var rest = Substring(transcript)
-        for _ in nameWords {
+        for _ in 0..<best.words {
             rest = rest.drop(while: { !($0.isLetter || $0.isNumber) })
             rest = rest.drop(while: { $0.isLetter || $0.isNumber })
         }
         rest = rest.drop(while: { !($0.isLetter || $0.isNumber) })
-        return (agent, String(rest).trimmingCharacters(in: .whitespacesAndNewlines))
+        return (best.agent, String(rest).trimmingCharacters(in: .whitespacesAndNewlines))
     }
 
     private var statusText: String {

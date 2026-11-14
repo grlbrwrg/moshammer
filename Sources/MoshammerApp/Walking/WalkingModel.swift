@@ -17,7 +17,8 @@ import UIKit
 ///
 /// ## Privacy
 /// Summaries and transcripts pass through here and are neither logged nor kept: the only
-/// text held is the utterance being spoken right now.
+/// text held is the utterance being spoken right now and, for the screen, the user's last
+/// message with what became of it.
 @MainActor
 final class WalkingModel: ObservableObject {
     /// The chosen panes of one Zellij session on one host.
@@ -56,6 +57,9 @@ final class WalkingModel: ObservableObject {
     /// The names of the hosts whose side channel is down right now.
     @Published private(set) var lostHosts: [String] = []
     @Published private(set) var isEnded = false
+    /// What was heard last and what became of it ("Sent to PM: …", "Nothing heard."), so
+    /// that a message that went nowhere can be told from one that was never understood.
+    @Published private(set) var lastExchange: String?
 
     private struct Route {
         let feed: WalkingFeed
@@ -183,10 +187,16 @@ final class WalkingModel: ObservableObject {
 
     private func input(_ input: WalkingCoordinator.Input) {
         guard !isEnded else { return }
+        var heard: String?
+        if case .heard(let text) = input { heard = text }
         for output in coordinator.handle(input) {
             if case .send(let agent, let text) = output {
+                if let heard { lastExchange = "Sent to \(routes[agent]?.name ?? "?"): “\(heard)”" }
                 send(text, to: agent)
             } else {
+                if case .cue(.dropped) = output, let heard {
+                    lastExchange = heard.isEmpty ? "Nothing heard." : "Not sent: “\(heard)”"
+                }
                 audio.perform(output)
             }
         }
