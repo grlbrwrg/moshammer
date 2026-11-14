@@ -1700,11 +1700,12 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     Expected: within about 2 s the message is sent ("Sent to …: “what's the status”"), not
     "Nothing heard.". The log has "mic · … buffers from the microphone, loudest level …"
     with a level above 0.3, then "mic · final “…”".
-23d. 📱 After a read-out, wait 3 s into the listening tone's window, then say a sentence of
-    about 8 s with a short breath in the middle.
-    Expected: the whole sentence is sent, in one message; the microphone closes about 2 s
-    after you stop, not while you speak. In silence the window still ends after 5 s with
-    "No reply.".
+23d. 📱 After a read-out, explain something for about 15 s, with a breath of a second
+    between two sentences.
+    Expected: the whole of it is sent, in one message; the microphone closes about 2 s
+    after you stop, not while you speak. A one-word reply ("Fine.") is sent about 2 s
+    after it, without a 5 s wait. In silence the window still ends after 5 s with
+    "No reply.". The log has "mic · levels in hundredths …" for each listening.
 23e. 📱 Settings → Walking mode → Speaking speed: choose "1.5 ×", start a new walk.
     Expected: read-outs and the app's own words are clearly faster and still easy to
     follow; "Normal" is the pace of before. `walking_speech_rate = 1.5` is in config.toml.

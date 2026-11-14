@@ -223,6 +223,8 @@ final class WalkingAudio: NSObject {
     private var listenAsked = 0.0
     /// When the microphone was open.
     private var listenOpened = 0.0
+    /// The microphone's levels of this listening, in hundredths, for the log.
+    private var levels: [UInt8] = []
 
     private let synthesizer = AVSpeechSynthesizer()
     private let recognizer = VoiceRecognizer()
@@ -417,6 +419,7 @@ final class WalkingAudio: NSObject {
         listening = nil
         captureStarted = false
         finishing = false
+        levels = []
         activity = .listening
         recognizer.startCapture(.en)
     }
@@ -468,12 +471,14 @@ final class WalkingAudio: NSObject {
                 let now = Self.now
                 // Not in the first moments: the "listening" tone is in the microphone too.
                 if now - self.listenOpened > 0.5 {
-                    self.listening?.sound(level: Double(self.recognizer.level), time: now)
+                    let level = Double(self.recognizer.level)
+                    self.listening?.sound(level: level, time: now)
+                    self.levels.append(UInt8(min(max(level * 100, 0), 99)))
                 }
                 guard let listening = self.listening, listening.result(time: now) != nil else { continue }
                 self.onLog?(
-                    self.transcript.isEmpty
-                        ? "mic · no word within the window" : "mic · pause after the last word (or the longest length)")
+                    listening.heardVoice || !self.transcript.isEmpty
+                        ? "mic · silence after the voice (or the longest length)" : "mic · no voice within the window")
                 // A voice without words yet: the recogniser gets to finish it.
                 self.finishListening(awaitWords: listening.heardVoice)
             }
@@ -491,6 +496,12 @@ final class WalkingAudio: NSObject {
         guard activity == .listening, !finishing else { return }
         if let summary = recognizer.microphoneSummary {
             onLog?(String(format: "mic · %d buffers from the microphone, loudest level %.2f", summary.buffers, summary.loudest))
+        }
+        if !levels.isEmpty {
+            // How loud it was, not what was said: to tune what counts as a voice.
+            let trace = levels.suffix(400).map(String.init).joined(separator: " ")
+            onLog?("mic · levels in hundredths, ten a second from 0.5 s: \(trace)")
+            levels = []
         }
         if captureStarted, awaitWords || !transcript.isEmpty {
             finishing = true

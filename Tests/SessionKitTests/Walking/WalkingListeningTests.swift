@@ -3,61 +3,98 @@ import Testing
 @testable import SessionKit
 
 @Suite struct WalkingListeningTests {
+    /// Levels ten times a second from `from` to `to`.
+    private func feed(_ listening: inout WalkingListening, level: Double, from: Double, to: Double) {
+        var time = from
+        while time < to - 0.001 {
+            listening.sound(level: level, time: time)
+            time += 0.1
+        }
+    }
+
     @Test func silenceInTheWindowEndsWithNothing() {
-        let listening = WalkingListening(window: 5, time: 100)
+        var listening = WalkingListening(window: 5, time: 100)
         #expect(listening.deadline == 105)
+        feed(&listening, level: 0.01, from: 100.5, to: 105)
+        #expect(!listening.heardVoice)
         #expect(listening.result(time: 104.9) == nil)
         #expect(listening.result(time: 105) == "")
     }
 
-    @Test func aPauseAfterTheLastWordEndsTheMessage() {
+    @Test func withoutALevelAPauseAfterTheLastWordsEndsTheMessage() {
         var listening = WalkingListening(window: 5, time: 100)
         listening.heard("run", time: 103)
-        #expect(listening.deadline == 104.6)
+        #expect(listening.deadline == 105)
         listening.heard("run the tests", time: 104)
         // The same text again is no new word.
         listening.heard(" run the tests ", time: 105)
-        #expect(listening.deadline == 105.6)
-        // Past the window by now: the window only waits for the first word.
-        #expect(listening.result(time: 105.5) == nil)
-        #expect(listening.result(time: 105.6) == "run the tests")
+        #expect(listening.deadline == 106)
+        #expect(listening.result(time: 105.9) == nil)
+        #expect(listening.result(time: 106) == "run the tests")
     }
 
-    @Test func aVoiceHoldsTheWindowOpenUntilItsWordsCanArrive() {
-        var listening = WalkingListening(window: 5, time: 100)
-        #expect(!listening.heardVoice)
-        listening.sound(level: 0.2, time: 101)
-        #expect(listening.deadline == 105)
-        // Spoken from 103 to 104.5; the recogniser reports about 4 s later.
-        listening.sound(level: 0.6, time: 103)
-        listening.sound(level: 0.7, time: 104.5)
+    /// As on the device: a quiet voice (levels of 0.1 to 0.3), the recogniser's first
+    /// words 4 s after the microphone opened and no more until it is closed.
+    @Test func aLongMessageIsNotCutWhileTheUserSpeaks() {
+        var listening = WalkingListening(window: 5, time: 0)
+        feed(&listening, level: 0, from: 0.5, to: 1)
+        feed(&listening, level: 0.2, from: 1, to: 6)
+        listening.heard("I meant keeping the ticket", time: 4.05)
+        // A breath.
+        feed(&listening, level: 0.01, from: 6, to: 7)
+        #expect(listening.result(time: 7) == nil)
+        feed(&listening, level: 0.15, from: 7, to: 12)
+        #expect(listening.result(time: 12) == nil)
+        feed(&listening, level: 0.01, from: 12, to: 14)
+        #expect(abs(listening.deadline - 13.9) < 0.001)
+        #expect(listening.result(time: 13.8) == nil)
+        #expect(listening.result(time: 13.95) == "I meant keeping the ticket")
+    }
+
+    @Test func aShortReplyEndsSoonAfterItWithoutWaitingForTheRecogniser() {
+        var listening = WalkingListening(window: 5, time: 0)
+        feed(&listening, level: 0, from: 0.5, to: 1)
+        feed(&listening, level: 0.2, from: 1, to: 1.6)
+        feed(&listening, level: 0, from: 1.6, to: 4)
         #expect(listening.heardVoice)
-        #expect(listening.deadline == 109.5)
-        #expect(listening.result(time: 106) == nil)
-        listening.heard("what token is it", time: 108.5)
-        #expect(listening.deadline == 110.1)
-        #expect(listening.result(time: 110.1) == "what token is it")
+        // No words yet: the app lets the recogniser finish them (`heardVoice`).
+        #expect(abs(listening.deadline - 3.5) < 0.001)
+        #expect(listening.result(time: 3.6) == "")
     }
 
-    @Test func aVoiceAfterTheLastWordsExtendsTheMessage() {
+    @Test func oneLoudMomentIsNotAVoice() {
         var listening = WalkingListening(window: 5, time: 0)
-        listening.heard("give me the", time: 4)
-        // Still speaking while the next burst of words is on its way.
-        listening.sound(level: 0.6, time: 5.5)
-        #expect(listening.result(time: 5.7) == nil)
-        #expect(listening.deadline == 7.1)
-        listening.sound(level: 0.1, time: 6)
-        #expect(listening.deadline == 7.1)
+        feed(&listening, level: 0, from: 0.5, to: 1)
+        listening.sound(level: 0.9, time: 1)
+        feed(&listening, level: 0, from: 1.1, to: 2)
+        #expect(!listening.heardVoice)
+        #expect(listening.deadline == 5)
     }
 
-    @Test func noiseWithoutWordsDoesNotKeepTheMicrophoneOpen() {
+    @Test func steadyNoiseIsNotAVoice() {
         var listening = WalkingListening(window: 5, time: 0)
-        for tenth in 0...400 { listening.sound(level: 0.8, time: Double(tenth) / 10) }
-        // Without words: the window and twice the recogniser's lag.
-        #expect(listening.deadline == 15)
-        listening.heard("stop", time: 14)
-        // With words: noise counts for the recogniser's lag after the last of them.
-        #expect(listening.deadline == 20.6)
+        // A road: loud from the first moment, wavering a little.
+        var time = 0.5
+        while time < 5 {
+            listening.sound(level: 0.5 + (Int(time * 10) % 2 == 0 ? 0.02 : 0), time: time)
+            time += 0.1
+        }
+        #expect(!listening.heardVoice)
+        #expect(listening.deadline == 5)
+        // A voice over it is one.
+        feed(&listening, level: 0.7, from: 5, to: 5.5)
+        #expect(listening.heardVoice)
+    }
+
+    @Test func aLevelThatNeverBecomesWordsStopsCounting() {
+        var listening = WalkingListening(window: 5, time: 0)
+        feed(&listening, level: 0, from: 0.5, to: 1)
+        // Something loud that starts after the microphone opened and does not stop.
+        feed(&listening, level: 0.8, from: 1, to: 40)
+        // Without words: the window and the recogniser's lag, then the pause.
+        #expect(listening.deadline == 17)
+        listening.heard("stop", time: 16)
+        #expect(listening.deadline == 28)
     }
 
     @Test func aMessageIsCutAtTheLongestLength() {
