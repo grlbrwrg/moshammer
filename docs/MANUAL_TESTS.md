@@ -1673,7 +1673,7 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     in the terminal later.
 23. 📱 Type a message into an agent's pane by hand in a way that it ends without a summary
     (no instruction), with a walk on.
-    Expected: about 1.5 s after it finished: "… finished, without a summary."
+    Expected: about 2 s after it finished: "… finished, without a summary."
 
 ### D. Read back
 
