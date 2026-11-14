@@ -130,6 +130,21 @@ final class FakeWalkingHost: WalkingHost {
         #expect(await feed.lastSummary(of: "terminal_1") == "Three.")
     }
 
+    @Test func aHostThatNeverAnsweredIsUnreachableNotLost() async {
+        let host = FakeWalkingHost()
+        let feed = WalkingFeed(
+            host: host, session: "work", panes: ["terminal_1"], now: { 0 },
+            sleep: { duration in if duration == .milliseconds(500) { try await Task.sleep(for: duration) } })
+        var events = feed.events().makeAsyncIterator()
+        await host.waitForStream(1)
+        host.fail()
+        await host.waitForStream(2)
+        host.frame("terminal_1", ["❯ "], initial: true)
+        #expect(await next(&events, 3) == [.unreachable, .resumed, .activity(pane: "terminal_1", .idle)])
+        host.fail()
+        #expect(await next(&events, 1) == [.interrupted])
+    }
+
     @Test func pausesGrowToHalfAMinute() {
         #expect((0...7).map(WalkingFeed.retryDelay) == [1, 2, 4, 8, 16, 30, 30, 30].map(Duration.seconds))
     }

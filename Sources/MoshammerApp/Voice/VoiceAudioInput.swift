@@ -54,6 +54,15 @@ final class VoiceAudioInput: @unchecked Sendable {
 
     let meter = VoiceLevelMeter()
 
+    /// `false` during a walk (ADR 0023): walking mode holds the audio session (category,
+    /// activation) for the whole walk, and this class only opens and closes the
+    /// microphone tap in it. `true`, the default, is dictation as described above.
+    private let managesSession: Bool
+
+    init(managesSession: Bool = true) {
+        self.managesSession = managesSession
+    }
+
     /// Opens the microphone and feeds `continuation` with buffers in `format`.
     func start(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) async throws {
         try await withCheckedThrowingContinuation { (done: CheckedContinuation<Void, any Error>) in
@@ -90,12 +99,14 @@ final class VoiceAudioInput: @unchecked Sendable {
 
     private func startOnQueue(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) throws {
         guard !stopped else { throw CancellationError() }
-        let session = AVAudioSession.sharedInstance()
-        try session.setCategory(.record, mode: .measurement, options: [])
-        // The start/stop cue is a haptic; without this, haptics are muted while recording.
-        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-        try session.setActive(true, options: [])
-        sessionActive = true
+        if managesSession {
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.record, mode: .measurement, options: [])
+            // The start/stop cue is a haptic; without this, haptics are muted while recording.
+            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+            try session.setActive(true, options: [])
+            sessionActive = true
+        }
 
         // Created after the session is active, so the input node has the route's format.
         let engine = AVAudioEngine()

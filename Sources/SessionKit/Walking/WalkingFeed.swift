@@ -23,6 +23,9 @@ public actor WalkingFeed {
         case activity(pane: String, WalkingScreen.Activity)
         /// The pane is gone (closed, or its program ended).
         case paneClosed(String)
+        /// The first stream never delivered a frame (host not reachable, login refused,
+        /// Zellij gone); it is tried again. Sent once.
+        case unreachable
         /// The stream ended; a new one is tried. Sent once per outage.
         case interrupted
         /// Frames arrive again after `interrupted`.
@@ -93,6 +96,7 @@ public actor WalkingFeed {
     private func run(_ continuation: AsyncStream<Event>.Continuation) async {
         var attempt = 0
         var interrupted = false
+        var everConnected = false
         while !Task.isCancelled {
             var sawFrame = false
             var splitter = LineSplitter()
@@ -103,7 +107,7 @@ public actor WalkingFeed {
             let ticker = Task { [sleep] in
                 while !Task.isCancelled {
                     try await sleep(.milliseconds(500))
-                    for event in await self.tick() { continuation.yield(event) }
+                    for event in self.tick() { continuation.yield(event) }
                 }
             }
             do {
@@ -112,6 +116,7 @@ public actor WalkingFeed {
                         guard let event = ZellijPaneEvent.parse(line: line) else { continue }
                         if !sawFrame {
                             sawFrame = true
+                            everConnected = true
                             attempt = 0
                             if interrupted {
                                 interrupted = false
@@ -128,7 +133,7 @@ public actor WalkingFeed {
             if Task.isCancelled { break }
             if !interrupted {
                 interrupted = true
-                continuation.yield(.interrupted)
+                continuation.yield(everConnected ? .interrupted : .unreachable)
             }
             do {
                 try await self.sleep(Self.retryDelay(attempt: attempt))

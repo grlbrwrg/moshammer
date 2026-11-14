@@ -85,6 +85,19 @@ struct SettingsView: View {
         }
     }
 
+    private var walkingSection: some View {
+        Section {
+            Toggle("Walking mode", isOn: appSetting(\.walkingMode))
+            if app.configuration.app.walkingMode {
+                Toggle("Read back before sending", isOn: appSetting(\.walkingReadBack))
+            }
+        } header: {
+            Text("Walking mode")
+        } footer: {
+            Text("For a walk with the phone in a pocket: agents in the Zellij panes you choose end their replies with a short summary, which is read aloud, and you answer by voice or after the headphone button. Start it from the home screen or the session drawer while a session is open. The host needs Zellij 0.44 or newer. Read back: a message is repeated before it is sent, and “cancel” or the headphone button drops it.")
+        }
+    }
+
     private var customiseSection: some View {
         Section {
             NavigationLink(value: HomeRoute.appearance(.list(.keyBar))) {
@@ -113,6 +126,7 @@ struct SettingsView: View {
     var body: some View {
         Form {
             generalSection
+            walkingSection
             customiseSection
             Section {
                 Toggle("Lock the app", isOn: lockEnabled)

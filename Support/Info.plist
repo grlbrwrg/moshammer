@@ -60,9 +60,19 @@
 	  recognition (without the string that would end the app).
 	-->
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Moshammer uses the microphone to dictate text into the terminal. Speech is recognised on this iPhone; audio is never stored or sent anywhere.</string>
+	<string>Moshammer uses the microphone to dictate text into the terminal and, in walking mode, to hear your replies to coding agents. Speech is recognised on this iPhone; audio is never stored or sent anywhere.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>Moshammer turns your speech into text for the terminal on this iPhone. Nothing is sent to a server.</string>
+	<!--
+	  Walking mode (ADR 0023): during a walk the app reads agents' summaries aloud and
+	  listens for replies while it is in the background and the iPhone is locked. The
+	  audio session is active only while a walk is on; without one the app is suspended
+	  in the background as before.
+	-->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>audio</string>
+	</array>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Moshammer uses Face ID to unlock the app and protect your SSH keys and connections.</string>
 </dict>

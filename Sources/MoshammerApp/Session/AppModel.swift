@@ -61,6 +61,8 @@ final class AppModel: ObservableObject {
     @Published private(set) var backupNote: String?
 
     let lock: AppLockController
+    /// Walking mode's start screen and the walk that is on (ADR 0023).
+    let walking = WalkingPresenter()
     let keyStore: StorageBackedKeyStore
     let knownHosts: FileKnownHostsStore
     let passwords: ProfilePasswordStore

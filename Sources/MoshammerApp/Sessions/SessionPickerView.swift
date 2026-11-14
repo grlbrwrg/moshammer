@@ -19,6 +19,12 @@ struct SessionPickerView: View {
                     manager.activate(id)
                     manager.pickerShown = false
                 }
+                // The start screen covers the whole app: it comes up once this sheet is
+                // gone (`TerminalScreen`).
+                WalkingEntrySection(app: app) {
+                    app.walking.startPending = true
+                    manager.pickerShown = false
+                }
                 Section {
                     ForEach(app.configuration.profiles) { profile in
                         HStack {

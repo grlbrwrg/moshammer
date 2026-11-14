@@ -525,12 +525,24 @@ final class SessionManager: ObservableObject {
         case message(String)
     }
 
-    /// Runs `zellij list-sessions -n` on the profile's host over an exec channel, with the
-    /// profile's key or password. `password` is one the user just typed in the picker; it
-    /// is remembered (in memory) when the server accepts it.
-    func listZellijSessions(for profile: Profile, password typed: String? = nil) async
-        -> Result<ZellijSessionListing, ZellijListError>
-    {
+    /// What an exec channel next to the terminal connections needs: how to sign in to the
+    /// profile's host and how its host key is checked. Used for the Zellij session list
+    /// and for walking mode's side channel (ADR 0023).
+    struct ExecAccess: Sendable {
+        let profileID: String
+        let config: SSHConnectionConfig
+        /// An unknown host is not trusted from here: its key is confirmed when a session is
+        /// opened. A changed key fails as always.
+        let verifier: TrustOnFirstUseVerifier
+        /// A password the user just typed for this; remembered once the server took it.
+        fileprivate let typed: String?
+        /// The server wanted a password and there was none to offer.
+        fileprivate let asked: AskedFlag
+    }
+
+    /// The profile's key or password (typed just now, remembered, or saved) and the
+    /// known-hosts check, for a connection that shows no prompt.
+    func execAccess(for profile: Profile, password typed: String? = nil) async -> Result<ExecAccess, ZellijListError> {
         let plan = ProfileConnectionPlan(profile: profile)
         let secrets = services.secrets
         let passwords = services.passwords
@@ -542,42 +554,63 @@ final class SessionManager: ObservableObject {
             asked.set()
             return nil
         }
-        let config: SSHConnectionConfig
         do {
-            config = try await ProfileConnector.connectionConfig(
+            let config = try await ProfileConnector.connectionConfig(
                 for: plan, keyStore: services.keyStore, password: provider)
+            let verifier = TrustOnFirstUseVerifier(store: services.knownHosts, decideUnknownHost: nil)
+            return .success(
+                ExecAccess(profileID: plan.profileID, config: config, verifier: verifier, typed: typed, asked: asked))
         } catch {
             return .failure(.message(error.userMessage))
         }
-        // An unknown host is not trusted from here: its key is confirmed when a session is
-        // opened. A changed key fails as always.
-        let verifier = TrustOnFirstUseVerifier(store: services.knownHosts, decideUnknownHost: nil)
+    }
+
+    /// A command ran over `access`: a typed password was right and is remembered (in memory).
+    func execSucceeded(_ access: ExecAccess) {
+        if let typed = access.typed { services.secrets.remember(typed, forProfileID: access.profileID) }
+    }
+
+    /// Why a connection or command over `access` failed, for the user. `fallback` for
+    /// anything that is not a transport error.
+    func execFailure(_ error: any Error, access: ExecAccess, fallback: String) -> ZellijListError {
+        guard let error = error as? TransportError else { return .message(fallback) }
+        switch error {
+        case .authenticationFailed where access.asked.isSet || access.typed != nil:
+            return .passwordNeeded
+        case .hostKeyUnknown, .hostKeyRejected:
+            return .message("This host's key has not been confirmed yet. Open a session to it once, then try again.")
+        default:
+            return .message(error.userMessage)
+        }
+    }
+
+    /// Runs `zellij list-sessions -n` on the profile's host over an exec channel, with the
+    /// profile's key or password. `password` is one the user just typed in the picker; it
+    /// is remembered (in memory) when the server accepts it.
+    func listZellijSessions(for profile: Profile, password typed: String? = nil) async
+        -> Result<ZellijSessionListing, ZellijListError>
+    {
+        let access: ExecAccess
+        switch await execAccess(for: profile, password: typed) {
+        case .success(let value): access = value
+        case .failure(let error): return .failure(error)
+        }
         do {
             let result = try await SSHExec.run(
-                ZellijSessions.listCommand, config: config, hostKeyVerifier: verifier,
+                ZellijSessions.listCommand, config: access.config, hostKeyVerifier: access.verifier,
                 options: SSHExecOptions(maxOutputBytes: 256 * 1024, timeout: .seconds(15)))
-            if let typed { secrets.remember(typed, forProfileID: plan.profileID) }
+            execSucceeded(access)
             return .success(
                 ZellijSessions.parse(
                     stdout: result.stdoutText, stderr: result.stderrText, exitStatus: result.exitStatus))
-        } catch let error as TransportError {
-            switch error {
-            case .authenticationFailed where asked.isSet || typed != nil:
-                return .failure(.passwordNeeded)
-            case .hostKeyUnknown, .hostKeyRejected:
-                return .failure(
-                    .message("This host's key has not been confirmed yet. Open a session to it once, then try again."))
-            default:
-                return .failure(.message(error.userMessage))
-            }
         } catch {
-            return .failure(.message("The sessions could not be listed."))
+            return .failure(execFailure(error, access: access, fallback: "The sessions could not be listed."))
         }
     }
 }
 
 /// Set from the password provider (any thread) when it had nothing to offer.
-private final class AskedFlag: @unchecked Sendable {
+fileprivate final class AskedFlag: @unchecked Sendable {
     private let lock = NSLock()
     private var value = false
 

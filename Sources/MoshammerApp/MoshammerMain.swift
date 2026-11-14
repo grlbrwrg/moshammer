@@ -18,6 +18,8 @@ struct RootView: View {
     var body: some View {
         ZStack {
             RootContent(app: app, manager: app.sessions)
+                // Walking mode (ADR 0023) covers home and terminal alike.
+                .modifier(WalkingCover(app: app, presenter: app.walking))
             // The lock's own window covers everything, sheets included. This copy is there
             // from the very first frame, before that window exists.
             LockOverlay(lock: app.lock)

@@ -65,7 +65,7 @@ struct TerminalScreen: View {
                     optionsButton(session.input.menuButton)
                 }
             }
-            .sheet(isPresented: $manager.pickerShown) {
+            .sheet(isPresented: $manager.pickerShown, onDismiss: { app.walking.showPendingStart() }) {
                 SessionPickerView(app: app, manager: manager)
             }
             .background {

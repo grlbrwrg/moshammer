@@ -1,0 +1,613 @@
+#if canImport(UIKit) && canImport(Speech)
+import AVFoundation
+import MediaPlayer
+import MoshammerConfig
+import SessionKit
+import UIKit
+
+/// The English voices of the device, for walking mode's read-outs (ADR 0023).
+enum WalkingVoiceCatalog {
+    /// Installed English voices, the best quality first, then by name.
+    static func english() -> [AVSpeechSynthesisVoice] {
+        AVSpeechSynthesisVoice.speechVoices()
+            .filter { $0.language.hasPrefix("en") }
+            .sorted {
+                if $0.quality.rawValue != $1.quality.rawValue { return $0.quality.rawValue > $1.quality.rawValue }
+                if $0.name != $1.name { return $0.name < $1.name }
+                return $0.language < $1.language
+            }
+    }
+
+    /// The voice for the app's own words and for agents without one of their own: an
+    /// enhanced or premium English voice when one is installed (US English first), else
+    /// the system's `en-US` voice.
+    static func defaultVoice() -> AVSpeechSynthesisVoice? {
+        let better = english().filter { $0.quality != .default }
+        return better.first { $0.language == "en-US" } ?? better.first ?? AVSpeechSynthesisVoice(language: "en-US")
+    }
+
+    /// The voice with this identifier; `nil` when there is none (any more) or no
+    /// identifier was given.
+    static func voice(identifier: String?) -> AVSpeechSynthesisVoice? {
+        guard let identifier, !identifier.isEmpty else { return nil }
+        return AVSpeechSynthesisVoice(identifier: identifier)
+    }
+
+    /// "Samantha (United States, Enhanced)".
+    static func label(_ voice: AVSpeechSynthesisVoice) -> String {
+        let region = Locale(identifier: voice.language).region?.identifier
+        let place = region.flatMap { Locale.current.localizedString(forRegionCode: $0) } ?? voice.language
+        let quality: String
+        switch voice.quality {
+        case .premium: quality = "Premium"
+        case .enhanced: quality = "Enhanced"
+        default: quality = "Standard"
+        }
+        return "\(voice.name) (\(place), \(quality))"
+    }
+}
+
+/// Keeps the app running in the background for the length of a walk, and plays the cues.
+///
+/// ## Why the silence (ADR 0023)
+/// iOS suspends an app with the `audio` background mode as soon as it neither plays nor
+/// records. A walk is mostly silence: minutes pass between two read-outs, and in that time
+/// the SSH side channel (`WalkingFeed`) must stay connected to notice the next one. So one
+/// `AVAudioEngine` runs from the start of the walk to its end, with a player node that
+/// loops a buffer of silence. Nothing else in the app keeps it alive in the background.
+/// When the walk ends the engine stops and the app is suspended as usual.
+///
+/// The cues are played through the same engine: system sounds do not reliably reach
+/// headphones while the app is in the background.
+@MainActor
+final class WalkingKeepAlive {
+    let engine = AVAudioEngine()
+    private let silence = AVAudioPlayerNode()
+    private let cues = AVAudioPlayerNode()
+    private var format: AVAudioFormat?
+
+    private static let sampleRate = 44_100.0
+
+    /// Starts the engine and the silence; also after an interruption or a route change
+    /// stopped the engine.
+    func start() throws {
+        let format = try self.attachedFormat()
+        if !engine.isRunning {
+            engine.prepare()
+            try engine.start()
+        }
+        silence.stop()
+        if let buffer = Self.buffer(format: format, seconds: 1, fill: { _ in 0 }) {
+            silence.scheduleBuffer(buffer, at: nil, options: .loops)
+        }
+        silence.play()
+    }
+
+    func stop() {
+        guard format != nil else { return }
+        if engine.isRunning {
+            silence.stop()
+            cues.stop()
+        }
+        engine.stop()
+    }
+
+    /// Three short tones that cannot be mistaken for one another:
+    /// listening: one high note; sent: two rising notes; dropped: two falling notes.
+    func play(_ cue: WalkingCoordinator.Cue) {
+        // A player node must not be started while the engine is stopped (an interruption).
+        guard let format, engine.isRunning else { return }
+        let notes: [Double]
+        let length: Double
+        switch cue {
+        case .listening: (notes, length) = ([880], 0.12)
+        case .sent: (notes, length) = ([660, 990], 0.08)
+        case .dropped: (notes, length) = ([440, 330], 0.08)
+        }
+        guard let buffer = Self.tone(format: format, notes: notes, noteLength: length) else { return }
+        cues.scheduleBuffer(buffer, at: nil, options: [])
+        if !cues.isPlaying { cues.play() }
+    }
+
+    private func attachedFormat() throws -> AVAudioFormat {
+        if let format { return format }
+        guard let format = AVAudioFormat(standardFormatWithSampleRate: Self.sampleRate, channels: 1) else {
+            throw VoiceAudioError.converter
+        }
+        engine.attach(silence)
+        engine.attach(cues)
+        engine.connect(silence, to: engine.mainMixerNode, format: format)
+        engine.connect(cues, to: engine.mainMixerNode, format: format)
+        self.format = format
+        return format
+    }
+
+    private static func tone(format: AVAudioFormat, notes: [Double], noteLength: Double) -> AVAudioPCMBuffer? {
+        let perNote = Int(noteLength * sampleRate)
+        let fade = Int(0.008 * sampleRate)
+        return buffer(format: format, seconds: noteLength * Double(notes.count)) { frame in
+            let note = min(frame / perNote, notes.count - 1)
+            let position = frame - note * perNote
+            // A short ramp at both ends of a note: no click.
+            let envelope = min(1, Double(position) / Double(fade), Double(perNote - position) / Double(fade))
+            let phase = 2 * Double.pi * notes[note] * Double(position) / sampleRate
+            return Float(0.25 * envelope * sin(phase))
+        }
+    }
+
+    private static func buffer(format: AVAudioFormat, seconds: Double, fill: (Int) -> Float) -> AVAudioPCMBuffer? {
+        let frames = AVAudioFrameCount(seconds * sampleRate)
+        guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: frames),
+            let channel = buffer.floatChannelData?[0]
+        else { return nil }
+        buffer.frameLength = frames
+        for frame in 0..<Int(frames) { channel[frame] = fill(frame) }
+        return buffer
+    }
+}
+
+/// The audio side of a walk (ADR 0023): carries out `WalkingCoordinator.Output` and
+/// reports back with `speechFinished`, `heard` and `button`.
+///
+/// ## Audio session
+/// Held from `start()` to `stop()`:
+/// - category `.playAndRecord`: the app speaks and listens in turns without switching
+///   categories (a switch would drop the Bluetooth route each time);
+/// - mode `.voiceChat` (`sessionMode`): the system's processing for two-way speech. It is a
+///   property of the session, so it also covers the microphone engine that
+///   `VoiceAudioInput` opens for every stretch of listening;
+/// - `.allowBluetoothHFP`: a headset's microphone is used; `.defaultToSpeaker`: without
+///   headphones the app is heard from the speaker, not the earpiece;
+/// - not mixable: the app becomes the Now Playing app, so the headphone button reaches
+///   it, and other audio stops for the walk.
+/// `VoiceRecognizer.usesExternalAudioSession` keeps the dictation code from changing or
+/// deactivating this session.
+///
+/// ## Never stuck
+/// Every `speak` is answered with exactly one `speechFinished` and every `listen` with
+/// exactly one `heard`, also when the synthesizer or the recogniser fails or an
+/// interruption (a phone call) cuts in. Answers are delivered on the next main-queue turn,
+/// never from inside `perform`.
+///
+/// Nothing that is spoken or heard is logged.
+@MainActor
+final class WalkingAudio: NSObject {
+    enum Activity: Equatable {
+        case idle
+        case speaking
+        case listening
+    }
+
+    /// `.voiceChat` rather than `.default` with voice processing on an input node: the
+    /// latter needs microphone and playback in one engine, and the microphone is the
+    /// dictation code's own engine.
+    private static let sessionMode = AVAudioSession.Mode.voiceChat
+
+    /// `speechFinished`, `heard` and `button`, on the main actor.
+    var onInput: ((WalkingCoordinator.Input) -> Void)?
+    /// `activity`, `spokenText` or `problem` changed.
+    var onChange: (() -> Void)?
+    /// Coordinator agent id → voice identifier; agents without an entry, and the app's own
+    /// words, use `WalkingVoiceCatalog.defaultVoice()`.
+    var voices: [String: String] = [:]
+
+    private(set) var activity = Activity.idle {
+        didSet { if activity != oldValue { onChange?() } }
+    }
+    /// What is being spoken right now.
+    private(set) var spokenText: String? {
+        didSet { if spokenText != oldValue { onChange?() } }
+    }
+    /// Why listening or the audio did not work, for the walking screen. A system error
+    /// description, never anything that was said.
+    private(set) var problem: String? {
+        didSet { if problem != oldValue { onChange?() } }
+    }
+
+    private let synthesizer = AVSpeechSynthesizer()
+    private let recognizer = VoiceRecognizer()
+    private let keepAlive = WalkingKeepAlive()
+    private var running = false
+    /// A phone call (or Siri, an alarm) has the audio; nothing can be played or recorded.
+    private var interrupted = false
+
+    // Speaking
+    private var utterance: AVSpeechUtterance?
+    private var utteranceAgent: String?
+    /// An utterance cut off by, or asked for during, an interruption: spoken (again) when
+    /// the audio is back.
+    private var held: (text: String, agent: String?)?
+
+    // Listening
+    private var window = 0.0
+    private var listening: WalkingListening?
+    private var transcript = VoiceTranscript()
+    private var listenTimer: Task<Void, Never>?
+    private var captureStarted = false
+    /// The microphone is closed and the recogniser's last results are awaited.
+    private var finishing = false
+    /// The "listening" cue is played when the microphone is really open, not when the
+    /// coordinator asks for it: loading the recogniser takes a moment, and what is said
+    /// before it runs would be lost.
+    private var listeningCuePending = false
+
+    private var observers: [any NSObjectProtocol] = []
+    private var remoteTargets: [(command: MPRemoteCommand, target: Any)] = []
+    /// Counts walks, so that a late deactivation of an ended walk cannot hit the next one.
+    private static var generation = 0
+
+    private static var now: Double { Double(DispatchTime.now().uptimeNanoseconds) / 1e9 }
+
+    // MARK: Start and stop
+
+    /// Takes the audio session, starts the keep-alive engine and claims the headphone
+    /// button. Throws when the session or the engine cannot be started.
+    func start() throws {
+        guard !running else { return }
+        Self.generation += 1
+        do {
+            try configureSession()
+            try keepAlive.start()
+        } catch {
+            keepAlive.stop()
+            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+            throw error
+        }
+        running = true
+        interrupted = false
+        synthesizer.delegate = self
+        synthesizer.usesApplicationAudioSession = true
+        recognizer.usesExternalAudioSession = true
+        recognizer.onEvent = { [weak self] event in self?.handle(event) }
+        observeAudio()
+        claimRemoteCommands()
+    }
+
+    /// Ends everything: speech, listening, the engine, the headphone button, the session.
+    /// No input follows.
+    func stop() {
+        guard running else { return }
+        running = false
+        onInput = nil
+        for observer in observers { NotificationCenter.default.removeObserver(observer) }
+        observers = []
+        releaseRemoteCommands()
+        listenTimer?.cancel()
+        listenTimer = nil
+        listening = nil
+        recognizer.abort()
+        recognizer.onEvent = nil
+        utterance = nil
+        held = nil
+        synthesizer.stopSpeaking(at: .immediate)
+        keepAlive.stop()
+        spokenText = nil
+        activity = .idle
+        Self.deactivateSession(generation: Self.generation, retry: true)
+    }
+
+    private func configureSession() throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(
+            .playAndRecord, mode: Self.sessionMode, options: [.allowBluetoothHFP, .defaultToSpeaker])
+        try session.setActive(true, options: [])
+    }
+
+    /// Gives the session back, so that other apps' audio can resume. The microphone engine
+    /// of a listening that was just aborted closes on its own queue; while it is still
+    /// open the deactivation fails and is tried once more a moment later.
+    private static func deactivateSession(generation: Int, retry: Bool) {
+        guard generation == Self.generation else { return }
+        do {
+            try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        } catch {
+            guard retry else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                MainActor.assumeIsolated { deactivateSession(generation: generation, retry: false) }
+            }
+        }
+    }
+
+    // MARK: Outputs
+
+    func perform(_ output: WalkingCoordinator.Output) {
+        guard running else { return }
+        switch output {
+        case .speak(let text, let agent): speak(text, agent: agent)
+        case .stopSpeaking: stopSpeaking()
+        case .listen(let window): listen(window: window)
+        case .stopListening: finishListening()
+        case .cue(.listening): listeningCuePending = true
+        case .cue(let cue): keepAlive.play(cue)
+        case .send: break
+        }
+    }
+
+    private func deliver(_ input: WalkingCoordinator.Input) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.running else { return }
+                self.onInput?(input)
+            }
+        }
+    }
+
+    // MARK: Speaking
+
+    private func speak(_ text: String, agent: String?) {
+        activity = .speaking
+        spokenText = text
+        guard !interrupted else {
+            held = (text, agent)
+            return
+        }
+        let utterance = AVSpeechUtterance(string: text)
+        // A voice that was removed from the device since it was chosen: the default one.
+        utterance.voice =
+            WalkingVoiceCatalog.voice(identifier: agent.flatMap { voices[$0] }) ?? WalkingVoiceCatalog.defaultVoice()
+        self.utterance = utterance
+        utteranceAgent = agent
+        synthesizer.speak(utterance)
+    }
+
+    private func stopSpeaking() {
+        if held != nil {
+            held = nil
+            speechEnded()
+        } else if utterance != nil, synthesizer.isSpeaking {
+            // `didCancel` follows.
+            synthesizer.stopSpeaking(at: .immediate)
+        } else if utterance != nil {
+            // The synthesizer lost the utterance without a word to its delegate.
+            utterance = nil
+            speechEnded()
+        }
+    }
+
+    /// The synthesizer finished or cancelled an utterance; only the current one counts.
+    private func synthesizerEnded(_ id: ObjectIdentifier) {
+        guard let utterance, ObjectIdentifier(utterance) == id else { return }
+        self.utterance = nil
+        speechEnded()
+    }
+
+    private func speechEnded() {
+        guard activity == .speaking else { return }
+        spokenText = nil
+        activity = .idle
+        deliver(.speechFinished)
+    }
+
+    // MARK: Listening
+
+    private func listen(window: Double) {
+        guard !interrupted else {
+            listeningCuePending = false
+            deliver(.heard(""))
+            return
+        }
+        self.window = window
+        transcript = VoiceTranscript()
+        listening = nil
+        captureStarted = false
+        finishing = false
+        activity = .listening
+        recognizer.startCapture(.en)
+    }
+
+    private func handle(_ event: VoiceEvent) {
+        guard running, activity == .listening else { return }
+        switch event {
+        case .captureStarted:
+            captureStarted = true
+            problem = nil
+            if listeningCuePending {
+                listeningCuePending = false
+                keepAlive.play(.listening)
+            }
+            // The window counts from the moment the microphone is open.
+            listening = WalkingListening(window: window, time: Self.now)
+            startListenTimer()
+        case .recognized(let text, let isFinal):
+            transcript.apply(text, isFinal: isFinal)
+            if !finishing { listening?.heard(transcript.text, time: Self.now) }
+        case .captureEnded:
+            transcript.sealVolatile()
+            endListening(with: transcript.text)
+        case .captureFailed(let detail):
+            problem = "Listening did not work. \(detail)"
+            recognizer.abort()
+            endListening(with: "")
+        case .interrupted:
+            // A route change (headphones gone): what was said so far counts.
+            finishListening()
+        default:
+            break
+        }
+    }
+
+    private func startListenTimer() {
+        listenTimer?.cancel()
+        listenTimer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self, let listening = self.listening, !self.finishing else { continue }
+                if listening.result(time: Self.now) != nil { self.finishListening() }
+            }
+        }
+    }
+
+    /// Closes the microphone. With words heard, the recogniser finalises them and
+    /// `captureEnded` brings the transcript (`VoiceRecognizer` enforces a time-out);
+    /// without any, the listening is over at once.
+    private func finishListening() {
+        guard activity == .listening, !finishing else { return }
+        if captureStarted, !transcript.isEmpty {
+            finishing = true
+            recognizer.finishCapture()
+        } else {
+            recognizer.abort()
+            endListening(with: "")
+        }
+    }
+
+    private func endListening(with text: String) {
+        guard activity == .listening else { return }
+        listenTimer?.cancel()
+        listenTimer = nil
+        listening = nil
+        listeningCuePending = false
+        activity = .idle
+        deliver(.heard(text))
+    }
+
+    // MARK: Interruptions and route changes
+
+    private func observeAudio() {
+        let center = NotificationCenter.default
+        let session = AVAudioSession.sharedInstance()
+        observers.append(
+            center.addObserver(forName: AVAudioSession.interruptionNotification, object: session, queue: .main) {
+                [weak self] note in
+                let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                MainActor.assumeIsolated {
+                    if raw == AVAudioSession.InterruptionType.began.rawValue {
+                        self?.interruptionBegan()
+                    } else {
+                        self?.resumeAudio()
+                    }
+                }
+            })
+        // After a reset the session and every engine are gone.
+        observers.append(
+            center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.interruptionBegan()
+                    self?.resumeAudio()
+                }
+            })
+        // "Interruption ended" is not always sent (a call that was declined on another
+        // device): coming to the foreground is the second chance.
+        observers.append(
+            center.addObserver(forName: UIApplication.didBecomeActiveNotification, object: nil, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated { self?.resumeAudio() }
+            })
+        // A route change (headphones unplugged or connected) stops the engine: the
+        // silence must be started again, or the app is suspended in the next quiet minute.
+        observers.append(
+            center.addObserver(forName: .AVAudioEngineConfigurationChange, object: keepAlive.engine, queue: .main) {
+                [weak self] _ in
+                MainActor.assumeIsolated { self?.engineConfigurationChanged() }
+            })
+    }
+
+    private func interruptionBegan() {
+        guard running, !interrupted else { return }
+        interrupted = true
+        if activity == .listening {
+            recognizer.abort()
+            endListening(with: "")
+        }
+        if utterance != nil, let text = spokenText {
+            // Said again from its beginning when the audio is back.
+            held = (text, utteranceAgent)
+            utterance = nil
+            synthesizer.stopSpeaking(at: .immediate)
+        }
+    }
+
+    /// Takes the session again and carries on. Called when an interruption ended and when
+    /// the app comes to the foreground; does nothing unless an interruption is on.
+    private func resumeAudio() {
+        guard running, interrupted else { return }
+        do {
+            try configureSession()
+            try keepAlive.start()
+        } catch {
+            // Still taken (the call goes on): the next notification tries again.
+            problem = "The audio is used by something else. Walking mode carries on when it is free."
+            return
+        }
+        interrupted = false
+        problem = nil
+        if let held {
+            self.held = nil
+            speak(held.text, agent: held.agent)
+        }
+    }
+
+    private func engineConfigurationChanged() {
+        guard running, !interrupted else { return }
+        do {
+            try keepAlive.start()
+        } catch {
+            problem = "The audio could not be started again after the audio route changed."
+        }
+    }
+
+    // MARK: Headphone button and Now Playing
+
+    private func claimRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        let fire: @Sendable () -> Void = { [weak self] in
+            DispatchQueue.main.async {
+                MainActor.assumeIsolated {
+                    guard let self, self.running else { return }
+                    self.onInput?(.button)
+                }
+            }
+        }
+        for command in [center.togglePlayPauseCommand, center.playCommand, center.pauseCommand] {
+            command.isEnabled = true
+            remoteTargets.append((command, command.addTarget(handler: Self.buttonHandler(fire))))
+        }
+        center.nextTrackCommand.isEnabled = false
+        center.previousTrackCommand.isEnabled = false
+
+        let info = MPNowPlayingInfoCenter.default()
+        info.nowPlayingInfo = [
+            MPMediaItemPropertyTitle: "Walking mode",
+            MPMediaItemPropertyArtist: "Moshammer",
+            MPNowPlayingInfoPropertyIsLiveStream: true,
+            MPNowPlayingInfoPropertyPlaybackRate: 1.0,
+        ]
+        info.playbackState = .playing
+    }
+
+    /// Built outside the main actor: the system may call the handler on any thread.
+    private nonisolated static func buttonHandler(
+        _ fire: @escaping @Sendable () -> Void
+    ) -> (MPRemoteCommandEvent) -> MPRemoteCommandHandlerStatus {
+        { _ in
+            fire()
+            return .success
+        }
+    }
+
+    private func releaseRemoteCommands() {
+        for (command, target) in remoteTargets { command.removeTarget(target) }
+        remoteTargets = []
+        let info = MPNowPlayingInfoCenter.default()
+        info.nowPlayingInfo = nil
+        info.playbackState = .stopped
+    }
+}
+
+extension WalkingAudio: AVSpeechSynthesizerDelegate {
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didFinish utterance: AVSpeechUtterance) {
+        self.ended(ObjectIdentifier(utterance))
+    }
+
+    nonisolated func speechSynthesizer(_ synthesizer: AVSpeechSynthesizer, didCancel utterance: AVSpeechUtterance) {
+        self.ended(ObjectIdentifier(utterance))
+    }
+
+    private nonisolated func ended(_ id: ObjectIdentifier) {
+        DispatchQueue.main.async {
+            MainActor.assumeIsolated { self.synthesizerEnded(id) }
+        }
+    }
+}
+#endif

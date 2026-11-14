@@ -144,6 +144,9 @@ struct HomeView: View {
                 }
             }
             LiveSessionsSection(manager: manager) { manager.showTerminal($0) }
+            if !manager.sessions.isEmpty {
+                WalkingEntrySection(app: app) { app.walking.startShown = true }
+            }
             Section {
                 ForEach(profiles) { profile in
                     Button {

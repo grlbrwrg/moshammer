@@ -23,13 +23,21 @@ Terminal content is shown and then gone: it is not written to disk or to any log
 - **The clipboard.** A remote program can ask to put text on the clipboard; you are asked,
   per host. Remote programs can never read your clipboard.
 
+- **Walking mode** (off unless you turn it on) reads the summaries of coding agents on your
+  hosts aloud with the system voice and types your spoken replies into their panes. The
+  microphone is used only during a walk, speech is recognised on the iPhone, and summaries
+  and replies are neither stored nor logged. They travel over your own SSH connection to
+  the host and nowhere else.
+
 Nothing is sent to the developer or to any third party.
 
 ## Permissions
 
 - **Local network:** to reach servers on your own network.
-- **Microphone and speech recognition:** for voice input. Speech is recognised on the
-  iPhone; audio is not stored and not sent anywhere.
+- **Microphone and speech recognition:** for voice input and walking mode. Speech is
+  recognised on the iPhone; audio is not stored and not sent anywhere.
+- **Background audio:** only during a walk in walking mode, so that the app can speak and
+  listen while the iPhone is locked.
 - **Face ID:** for the optional app lock.
 
 ## Contact
