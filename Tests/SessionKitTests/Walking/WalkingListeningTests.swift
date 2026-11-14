@@ -23,6 +23,43 @@ import Testing
         #expect(listening.result(time: 105.6) == "run the tests")
     }
 
+    @Test func aVoiceHoldsTheWindowOpenUntilItsWordsCanArrive() {
+        var listening = WalkingListening(window: 5, time: 100)
+        #expect(!listening.heardVoice)
+        listening.sound(level: 0.2, time: 101)
+        #expect(listening.deadline == 105)
+        // Spoken from 103 to 104.5; the recogniser reports about 4 s later.
+        listening.sound(level: 0.6, time: 103)
+        listening.sound(level: 0.7, time: 104.5)
+        #expect(listening.heardVoice)
+        #expect(listening.deadline == 109.5)
+        #expect(listening.result(time: 106) == nil)
+        listening.heard("what token is it", time: 108.5)
+        #expect(listening.deadline == 110.1)
+        #expect(listening.result(time: 110.1) == "what token is it")
+    }
+
+    @Test func aVoiceAfterTheLastWordsExtendsTheMessage() {
+        var listening = WalkingListening(window: 5, time: 0)
+        listening.heard("give me the", time: 4)
+        // Still speaking while the next burst of words is on its way.
+        listening.sound(level: 0.6, time: 5.5)
+        #expect(listening.result(time: 5.7) == nil)
+        #expect(listening.deadline == 7.1)
+        listening.sound(level: 0.1, time: 6)
+        #expect(listening.deadline == 7.1)
+    }
+
+    @Test func noiseWithoutWordsDoesNotKeepTheMicrophoneOpen() {
+        var listening = WalkingListening(window: 5, time: 0)
+        for tenth in 0...400 { listening.sound(level: 0.8, time: Double(tenth) / 10) }
+        // Without words: the window and twice the recogniser's lag.
+        #expect(listening.deadline == 15)
+        listening.heard("stop", time: 14)
+        // With words: noise counts for the recogniser's lag after the last of them.
+        #expect(listening.deadline == 20.6)
+    }
+
     @Test func aMessageIsCutAtTheLongestLength() {
         var listening = WalkingListening(window: 5, time: 0)
         for second in 1...70 { listening.heard(String(repeating: "word ", count: second), time: Double(second)) }

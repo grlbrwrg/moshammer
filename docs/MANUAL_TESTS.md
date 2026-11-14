@@ -1700,6 +1700,11 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     Expected: within about 2 s the message is sent ("Sent to …: “what's the status”"), not
     "Nothing heard.". The log has "mic · … buffers from the microphone, loudest level …"
     with a level above 0.3, then "mic · final “…”".
+23d. 📱 After a read-out, wait 3 s into the listening tone's window, then say a sentence of
+    about 8 s with a short breath in the middle.
+    Expected: the whole sentence is sent, in one message; the microphone closes about 2 s
+    after you stop, not while you speak. In silence the window still ends after 5 s with
+    "No reply.".
 
 ### D. Read back
 

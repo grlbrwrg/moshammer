@@ -211,6 +211,8 @@ final class WalkingAudio: NSObject {
     }
     /// When the microphone was asked for, to log how long it took to open.
     private var listenAsked = 0.0
+    /// When the microphone was open.
+    private var listenOpened = 0.0
 
     private let synthesizer = AVSpeechSynthesizer()
     private let recognizer = VoiceRecognizer()
@@ -414,6 +416,7 @@ final class WalkingAudio: NSObject {
         case .captureStarted:
             onLog?(String(format: "mic · open after %.2f s", Self.now - listenAsked))
             captureStarted = true
+            listenOpened = Self.now
             problem = nil
             WalkingDiagnostics.shared.addRoute()
             if listeningCuePending {
@@ -450,13 +453,18 @@ final class WalkingAudio: NSObject {
         listenTimer = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .milliseconds(100))
-                guard !Task.isCancelled, let self, let listening = self.listening, !self.finishing else { continue }
-                if listening.result(time: Self.now) != nil {
-                    self.onLog?(
-                        self.transcript.isEmpty
-                            ? "mic · no word within the window" : "mic · pause after the last word (or the longest length)")
-                    self.finishListening(awaitWords: false)
+                guard !Task.isCancelled, let self, self.listening != nil, !self.finishing else { continue }
+                let now = Self.now
+                // Not in the first moments: the "listening" tone is in the microphone too.
+                if now - self.listenOpened > 0.5 {
+                    self.listening?.sound(level: Double(self.recognizer.level), time: now)
                 }
+                guard let listening = self.listening, listening.result(time: now) != nil else { continue }
+                self.onLog?(
+                    self.transcript.isEmpty
+                        ? "mic · no word within the window" : "mic · pause after the last word (or the longest length)")
+                // A voice without words yet: the recogniser gets to finish it.
+                self.finishListening(awaitWords: listening.heardVoice)
             }
         }
     }
@@ -467,7 +475,7 @@ final class WalkingAudio: NSObject {
     /// - Parameter awaitWords: also when no word has arrived yet. The recogniser's first
     ///   result comes a second or two after the words: someone who says a short sentence
     ///   and presses the button at once has been heard, but nothing is here yet. `false`
-    ///   for the window that ran out in silence: the listening is over at once.
+    ///   for a window that ran out in silence: the listening is over at once.
     private func finishListening(awaitWords: Bool) {
         guard activity == .listening, !finishing else { return }
         if let summary = recognizer.microphoneSummary {
