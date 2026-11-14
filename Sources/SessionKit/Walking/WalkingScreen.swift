@@ -157,9 +157,11 @@ public struct WalkingPaneWatcher: Sendable {
         case finishedSilently
     }
 
-    /// The agent counts as finished when it has shown no spinner for this long: between
-    /// two tool calls the spinner is gone for a frame or two.
-    public static let settleTime = 1.5
+    /// The agent counts as finished when it has shown no spinner and its screen has not
+    /// changed for this long. Between two tool calls the spinner is gone for a frame or
+    /// two; while Claude Code writes out a long reply it shows no spinner at all for many
+    /// seconds, but the screen changes several times a second (recorded with 2.1.325).
+    public static let settleTime = 2.0
 
     public private(set) var activity: WalkingScreen.Activity = .idle
     /// The latest summary of this pane, for "repeat".
@@ -171,7 +173,9 @@ public struct WalkingPaneWatcher: Sendable {
     /// Work was seen since the last report of an end.
     private var workPending = false
     private var summarySinceWork = false
+    /// Since when there is no spinner and the screen is still.
     private var idleSince: Double?
+    private var lastRows: [String] = []
     private var permissionReported = false
 
     public init() {}
@@ -185,6 +189,9 @@ public struct WalkingPaneWatcher: Sendable {
     public mutating func handle(viewport: [String], isInitial: Bool, time: Double) -> [Event] {
         let screen = WalkingScreen(viewport: viewport)
         var events: [Event] = []
+        let rows = viewport.map(WalkingScreen.content)
+        let changed = rows != self.lastRows
+        self.lastRows = rows
 
         if !self.started || isInitial {
             // What is on screen when the walk begins is old: not read out.
@@ -220,7 +227,8 @@ public struct WalkingPaneWatcher: Sendable {
             }
         case .idle:
             self.permissionReported = false
-            if self.workPending, self.idleSince == nil { self.idleSince = time }
+            // A reply that is still being written is not the end of the work.
+            if self.workPending, self.idleSince == nil || changed { self.idleSince = time }
         }
         self.activity = screen.activity
         return events + self.tick(time: time)

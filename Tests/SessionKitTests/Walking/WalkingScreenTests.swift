@@ -142,15 +142,34 @@ import Testing
         #expect(watcher.handle(viewport: working, isInitial: false, time: 1).isEmpty)
         #expect(watcher.deadline == nil)
         #expect(watcher.handle(viewport: idle, isInitial: false, time: 2).isEmpty)
-        #expect(watcher.deadline == 3.5)
+        #expect(watcher.deadline == 4)
         // Between two tool calls the spinner is gone for a moment.
         #expect(watcher.handle(viewport: working, isInitial: false, time: 2.5).isEmpty)
         #expect(watcher.deadline == nil)
         #expect(watcher.handle(viewport: idle, isInitial: false, time: 4).isEmpty)
-        #expect(watcher.tick(time: 5).isEmpty)
-        #expect(watcher.tick(time: 5.5) == [.finishedSilently])
+        #expect(watcher.tick(time: 5.5).isEmpty)
+        #expect(watcher.tick(time: 6) == [.finishedSilently])
         #expect(watcher.tick(time: 9).isEmpty)
         #expect(watcher.deadline == nil)
+    }
+
+    /// Claude Code shows no spinner while it writes out a long reply (recorded: six
+    /// seconds without one, a frame every few tenths of a second).
+    @Test func aReplyThatIsStillBeingWrittenIsNotTheEndOfTheWork() {
+        var watcher = WalkingPaneWatcher()
+        _ = watcher.handle(viewport: idle, isInitial: true, time: 0)
+        _ = watcher.handle(viewport: working, isInitial: false, time: 1)
+        var reply: [String] = []
+        var time = 2.0
+        for line in ["First.", "Second.", "Third.", "<<say", "Short."] {
+            reply.append(line)
+            #expect(watcher.handle(viewport: reply + idle, isInitial: false, time: time).isEmpty)
+            // The same frame again does not count as a change.
+            #expect(watcher.handle(viewport: reply + idle, isInitial: false, time: time + 0.5).isEmpty)
+            time += 1.5
+        }
+        #expect(watcher.handle(viewport: reply + ["say>>"] + idle, isInitial: false, time: time) == [.summary("Short.")])
+        #expect(watcher.tick(time: time + 10).isEmpty)
     }
 
     @Test func aSummaryOfAnEarlierTurnDoesNotStandInForTheNext() {

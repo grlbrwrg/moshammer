@@ -73,6 +73,8 @@ final class WalkingModel: ObservableObject {
     private var routes: [String: Route] = [:]
     private var pumps: [Task<Void, Never>] = []
     private var terminationObserver: (any NSObjectProtocol)?
+    /// The microphone was last opened by the button, not after a read-out.
+    private var askedByButton = false
 
     static func agentID(profileID: String, session: String, pane: String) -> String {
         "\(profileID)|\(session)|\(pane)"
@@ -189,13 +191,17 @@ final class WalkingModel: ObservableObject {
         guard !isEnded else { return }
         var heard: String?
         if case .heard(let text) = input { heard = text }
+        if case .button = input { askedByButton = true }
+        // Silence after a read-out is the usual case, not a message that was missed.
+        let silence = askedByButton ? "Nothing heard." : "No reply."
+        if heard != nil { askedByButton = false }
         for output in coordinator.handle(input) {
             if case .send(let agent, let text) = output {
                 if let heard { lastExchange = "Sent to \(routes[agent]?.name ?? "?"): “\(heard)”" }
                 send(text, to: agent)
             } else {
                 if case .cue(.dropped) = output, let heard {
-                    lastExchange = heard.isEmpty ? "Nothing heard." : "Not sent: “\(heard)”"
+                    lastExchange = heard.isEmpty ? silence : "Not sent: “\(heard)”"
                 }
                 audio.perform(output)
             }
