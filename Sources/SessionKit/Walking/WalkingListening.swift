@@ -1,5 +1,39 @@
 import Foundation
 
+/// Tells a voice from what else is in the microphone, by loudness alone: a voice is a level
+/// clearly above the quietest the microphone has given so far, for a few levels in a row.
+/// So the same rule holds in a quiet room and beside a road.
+public struct WalkingVoiceGate: Hashable, Sendable {
+    /// A level (`VoiceLevelMeter`, 0…1) this far above the quietest so far is a voice.
+    public var margin: Double
+    /// How much the "quietest so far" rises with every level given, so that it follows
+    /// surroundings that get louder.
+    public var floorRise: Double
+    /// This many levels in a row make a voice; one alone is a step or a click.
+    public var run: Int
+    private var floor: Double?
+    private var count = 0
+
+    public init(margin: Double = 0.06, floorRise: Double = 0.0005, run: Int = 2) {
+        self.margin = margin
+        self.floorRise = floorRise
+        self.run = run
+    }
+
+    /// The microphone's level right now, 0…1; about ten times a second. `true` while a
+    /// voice is on.
+    public mutating func isVoice(level: Double) -> Bool {
+        let floor = min((self.floor ?? level) + self.floorRise, level)
+        self.floor = floor
+        if level >= floor + self.margin {
+            self.count += 1
+        } else {
+            self.count = 0
+        }
+        return self.count >= self.run
+    }
+}
+
 /// When one stretch of listening ends (ADR 0023): nobody presses a key on a walk, so the
 /// end of what was said is found by silence.
 ///
@@ -12,23 +46,15 @@ import Foundation
 /// the rest only when the microphone is closed. Going by the transcript cut every longer
 /// message 1.6 s after that first burst. The transcript still counts as a sign of speech
 /// (for a microphone whose level says nothing), and it bounds what the level may claim: a
-/// level that stays up without words following is noise.
-///
-/// A voice is a level clearly above the quietest the microphone has given so far, so the
-/// same rule holds in a quiet room and beside a road.
+/// level that stays up without words following is noise. What a voice is:
+/// `WalkingVoiceGate`.
 public struct WalkingListening: Sendable {
     public struct Configuration: Hashable, Sendable {
         /// Silence that ends a message. Long enough to think between two sentences.
         public var pause: Double = 2
         /// A message is cut here.
         public var maxLength: Double = 60
-        /// A level (`VoiceLevelMeter`, 0…1) this far above the quietest so far is a voice.
-        public var voiceMargin: Double = 0.06
-        /// How much the "quietest so far" rises with every level given, so that it
-        /// follows surroundings that get louder.
-        public var floorRise: Double = 0.0005
-        /// This many levels in a row make a voice; one alone is a step or a click.
-        public var voiceRun = 2
+        public var gate = WalkingVoiceGate()
         /// How long the recogniser may take to report words after they were said.
         public var wordLag: Double = 10
 
@@ -41,12 +67,12 @@ public struct WalkingListening: Sendable {
     private var transcript = ""
     private var lastChange: Double?
     private var lastVoice: Double?
-    private var floor: Double?
-    private var run = 0
+    private var gate: WalkingVoiceGate
 
     /// - Parameter window: how long to wait for the first word.
     public init(window: Double, time: Double, configuration: Configuration = Configuration()) {
         self.configuration = configuration
+        self.gate = configuration.gate
         self.start = time
         self.window = window
     }
@@ -59,16 +85,14 @@ public struct WalkingListening: Sendable {
         self.lastChange = time
     }
 
+    /// The user is speaking right now, known from elsewhere (they talked over a read-out).
+    public mutating func spoke(time: Double) {
+        self.lastVoice = time
+    }
+
     /// The microphone's level right now, 0…1; about ten times a second.
     public mutating func sound(level: Double, time: Double) {
-        let floor = min((self.floor ?? level) + self.configuration.floorRise, level)
-        self.floor = floor
-        if level >= floor + self.configuration.voiceMargin {
-            self.run += 1
-            if self.run >= self.configuration.voiceRun { self.lastVoice = time }
-        } else {
-            self.run = 0
-        }
+        if self.gate.isVoice(level: level) { self.lastVoice = time }
     }
 
     /// A voice was picked up, whether or not words have arrived for it.

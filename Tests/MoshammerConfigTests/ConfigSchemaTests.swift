@@ -11,6 +11,7 @@ struct ConfigSchemaTests {
         c.app.walkingMode = true
         c.app.walkingReadBack = true
         c.app.walkingSpeechRate = 1.25
+        c.app.walkingTalkOver = .always
         c.app.walkingVoices = ["work/backend": "com.apple.voice.enhanced.en-US.Ava"]
         c.app.outputFPS = 60
         c.app.lockEnabled = false

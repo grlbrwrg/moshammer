@@ -194,6 +194,8 @@ final class WalkingAudio: NSObject {
     var voices: [String: String] = [:]
     /// `walking_speech_rate`: a multiple of the normal pace.
     var speed = 1.0
+    /// `walking_talk_over`: when talking stops a read-out.
+    var talkOver = WalkingTalkOver.headphones
 
     /// `AVSpeechUtterance.rate` is not a multiple: its normal value is 0.5, and the pace
     /// grows much faster than the number above it. Roughly: 2 × is at 0.65.
@@ -253,6 +255,19 @@ final class WalkingAudio: NSObject {
     /// before it runs would be lost.
     private var listeningCuePending = false
 
+    // Talk-over (ADR 0025): while the app speaks, the microphone and the recogniser run
+    // already. A voice stops the read-out, and the listening that follows takes over
+    // that microphone, so the words that stopped it are part of the message.
+    /// A capture for talk-over was asked for; its events are the monitor's.
+    private var monitoring = false
+    /// Its microphone is open.
+    private var monitorOpen = false
+    private var monitorOpened = 0.0
+    /// A voice was reported for the utterance being spoken; once is enough.
+    private var monitorFired = false
+    private var monitorGate = WalkingVoiceGate(run: 3)
+    private var monitorTimer: Task<Void, Never>?
+
     private var observers: [any NSObjectProtocol] = []
     private var remoteTargets: [(command: MPRemoteCommand, target: Any)] = []
     /// Counts walks, so that a late deactivation of an ended walk cannot hit the next one.
@@ -300,6 +315,10 @@ final class WalkingAudio: NSObject {
         listenTimer?.cancel()
         listenTimer = nil
         listening = nil
+        monitorTimer?.cancel()
+        monitorTimer = nil
+        monitoring = false
+        monitorOpen = false
         recognizer.abort()
         recognizer.onEvent = nil
         utterance = nil
@@ -374,6 +393,108 @@ final class WalkingAudio: NSObject {
         self.utterance = utterance
         utteranceAgent = agent
         synthesizer.speak(utterance)
+        startMonitor()
+    }
+
+    // MARK: Talk-over
+
+    /// Headphones of any kind: the read-out is not in the microphone.
+    private static var routeHasHeadphones: Bool {
+        let private_: Set<AVAudioSession.Port> = [
+            .headphones, .bluetoothA2DP, .bluetoothHFP, .bluetoothLE, .usbAudio, .carAudio,
+        ]
+        return AVAudioSession.sharedInstance().currentRoute.outputs.contains { private_.contains($0.portType) }
+    }
+
+    /// Opens the microphone for the utterance that just began, unless it is open already
+    /// from the one before.
+    private func startMonitor() {
+        monitorFired = false
+        monitorGate = WalkingVoiceGate(run: 3)
+        // The first moments of an utterance are not judged: the gate first needs to
+        // hear what the read-out alone sounds like in the microphone.
+        monitorOpened = Self.now
+        guard !monitoring else { return }
+        guard talkOver == .always || (talkOver == .headphones && Self.routeHasHeadphones) else { return }
+        monitoring = true
+        monitorOpen = false
+        transcript = VoiceTranscript()
+        recognizer.startCapture(.en)
+    }
+
+    /// Closes the monitor's microphone without a word to anyone.
+    private func stopMonitor() {
+        guard monitoring else { return }
+        monitoring = false
+        monitorOpen = false
+        monitorTimer?.cancel()
+        monitorTimer = nil
+        recognizer.abort()
+        // Ready for the listening that may follow.
+        recognizer.prewarm(.en)
+    }
+
+    private func handleMonitor(_ event: VoiceEvent) {
+        switch event {
+        case .captureStarted:
+            monitorOpen = true
+            monitorOpened = Self.now
+            startMonitorTimer()
+        case .recognized(let text, let isFinal):
+            // Kept for the listening that takes this microphone over; not logged here:
+            // on the speaker these may be the agent's words.
+            transcript.apply(text, isFinal: isFinal)
+        case .captureFailed(let detail):
+            onLog?("talk-over · the recogniser failed: \(detail)")
+            stopMonitor()
+        default:
+            // Ended or interrupted: the read-out goes on without talk-over.
+            onLog?("talk-over · the microphone closed")
+            stopMonitor()
+        }
+    }
+
+    private func startMonitorTimer() {
+        monitorTimer?.cancel()
+        monitorTimer = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !Task.isCancelled, let self, self.monitoring, self.monitorOpen else { continue }
+                guard self.activity == .speaking, !self.monitorFired, self.held == nil else { continue }
+                let voice = self.monitorGate.isVoice(level: Double(self.recognizer.level))
+                guard voice, Self.now - self.monitorOpened > 0.6 else { continue }
+                self.monitorFired = true
+                self.onLog?("talk-over · a voice while speaking")
+                self.deliver(.talkOver)
+            }
+        }
+    }
+
+    /// The listening takes over the microphone that talk-over opened: nothing of what
+    /// the user is saying is lost. `false` when there is none to take.
+    private func adoptMonitor(window: Double) -> Bool {
+        guard monitoring, monitorOpen, monitorFired else { return false }
+        monitoring = false
+        monitorOpen = false
+        monitorTimer?.cancel()
+        monitorTimer = nil
+        let now = Self.now
+        self.window = window
+        listenAsked = now
+        // The levels count at once: no tone is played into this microphone.
+        listenOpened = now - 1
+        listeningCuePending = false
+        captureStarted = true
+        finishing = false
+        levels = []
+        var listening = WalkingListening(window: window, time: now)
+        listening.spoke(time: now)
+        listening.heard(transcript.text, time: now)
+        self.listening = listening
+        activity = .listening
+        onLog?("mic · kept open from the talk-over")
+        startListenTimer()
+        return true
     }
 
     private func stopSpeaking() {
@@ -402,6 +523,15 @@ final class WalkingAudio: NSObject {
         spokenText = nil
         activity = .idle
         deliver(.speechFinished)
+        // After the answer to `speechFinished` (delivered just before this): the next
+        // read-out keeps the monitor, a listening takes it over or replaces it. With
+        // neither, the microphone must not stay open.
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.running, self.activity == .idle else { return }
+                self.stopMonitor()
+            }
+        }
     }
 
     // MARK: Listening
@@ -412,6 +542,10 @@ final class WalkingAudio: NSObject {
             deliver(.heard(""))
             return
         }
+        if adoptMonitor(window: window) { return }
+        // A monitor nobody talked into: its microphone has heard the read-out (on the
+        // speaker), so the listening gets a fresh one.
+        stopMonitor()
         self.window = window
         listenAsked = Self.now
         onLog?("mic · asking the recogniser to start")
@@ -425,7 +559,12 @@ final class WalkingAudio: NSObject {
     }
 
     private func handle(_ event: VoiceEvent) {
-        guard running, activity == .listening else { return }
+        guard running else { return }
+        if monitoring {
+            handleMonitor(event)
+            return
+        }
+        guard activity == .listening else { return }
         switch event {
         case .captureStarted:
             onLog?(String(format: "mic · open after %.2f s", Self.now - listenAsked))
@@ -571,6 +710,7 @@ final class WalkingAudio: NSObject {
         guard running, !interrupted else { return }
         onLog?("audio · interruption began")
         interrupted = true
+        stopMonitor()
         if activity == .listening {
             recognizer.abort()
             endListening(with: "")

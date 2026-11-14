@@ -228,6 +228,21 @@ import Testing
             == ["app.walking_speech_rate"])
     }
 
+    // MARK: app.walking_talk_over
+
+    @Test func walkingTalkOverIsOptional() throws {
+        #expect(AppSettings().walkingTalkOver == .headphones)
+        var config = try load(defaultTOML()).configuration
+        #expect(config.app.walkingTalkOver == .headphones)
+        #expect(!ConfigCodec.encode(config).contains("walking_talk_over"))
+        config.app.walkingTalkOver = .off
+        let text = ConfigCodec.encode(config)
+        #expect(text.contains("walking_talk_over = \"off\""))
+        #expect(try load(text).configuration.app.walkingTalkOver == .off)
+        #expect(errorPaths(issues(defaultTOML().replacingOccurrences(of: "[app]\n", with: "[app]\nwalking_talk_over = \"loud\"\n")))
+            == ["app.walking_talk_over"])
+    }
+
     // MARK: app.walking_mode, app.walking_read_back
 
     @Test func walkingSettingsDefaultToOffAndRoundTrip() throws {

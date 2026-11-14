@@ -97,6 +97,22 @@ import Testing
         #expect(listening.deadline == 28)
     }
 
+    @Test func talkingOverAReadOutCountsAsAVoiceFromTheStart() {
+        var listening = WalkingListening(window: 5, time: 0)
+        listening.spoke(time: 0)
+        #expect(listening.heardVoice)
+        #expect(listening.deadline == 2)
+        feed(&listening, level: 0.02, from: 0, to: 0.3)
+        feed(&listening, level: 0.25, from: 0.3, to: 3)
+        #expect(abs(listening.deadline - 4.9) < 0.001)
+    }
+
+    @Test func theGateWantsAFewLevelsInARow() {
+        var gate = WalkingVoiceGate(run: 3)
+        let answers = [0.02, 0.3, 0.3, 0.3, 0.03].map { gate.isVoice(level: $0) }
+        #expect(answers == [false, false, false, true, false])
+    }
+
     @Test func aMessageIsCutAtTheLongestLength() {
         var listening = WalkingListening(window: 5, time: 0)
         for second in 1...70 { listening.heard(String(repeating: "word ", count: second), time: Double(second)) }

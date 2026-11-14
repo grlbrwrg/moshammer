@@ -100,6 +100,7 @@ final class WalkingModel: ObservableObject {
         self.agents = agents.map { AgentStatus(id: $0.id, name: $0.name) }
         audio.voices = voices
         audio.speed = settings.walkingSpeechRate
+        audio.talkOver = settings.walkingTalkOver
     }
 
     /// Takes the audio and starts following the panes. Throws when the audio session or
@@ -118,6 +119,7 @@ final class WalkingModel: ObservableObject {
         try audio.start()
         // Again: only now is the route the walk's own (the line above is from before).
         log.addRoute()
+        log.add("talk-over · \(audio.talkOver.rawValue)")
 
         for target in targets {
             let feed = WalkingFeed(host: target.host, session: target.session, panes: target.panes.map(\.pane.id))
@@ -263,6 +265,7 @@ final class WalkingModel: ObservableObject {
         case .heard(let text): text.isEmpty ? "heard nothing" : "heard “\(text)”"
         case .heardWhileSpeaking(let text): "heard while speaking “\(text)”"
         case .button: "button"
+        case .talkOver: "the user talks over the read-out"
         }
     }
 
