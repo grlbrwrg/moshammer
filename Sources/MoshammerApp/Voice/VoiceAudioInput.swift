@@ -128,6 +128,32 @@ final class VoiceAudioInput: @unchecked Sendable {
             sessionActive = true
         }
 
+        // On a Bluetooth headset the first try can fail with an unspecified hardware error
+        // (`'what'`, 2003329396): the route is still changing over to the headset's
+        // microphone when the engine starts. A moment later it works, so it is tried
+        // again, each time with a new engine, since the input's format changes with the
+        // route. This queue is the audio's own; waiting on it holds up nothing else.
+        var attempt = 0
+        while true {
+            do {
+                try openEngine(format: format, continuation: continuation)
+                return
+            } catch let error as VoiceAudioError {
+                throw error
+            } catch {
+                closeEngine()
+                attempt += 1
+                guard attempt < Self.startAttempts else { throw error }
+                Thread.sleep(forTimeInterval: Self.startRetryDelay)
+                guard !stopped else { throw CancellationError() }
+            }
+        }
+    }
+
+    private static let startAttempts = 4
+    private static let startRetryDelay = 0.3
+
+    private func openEngine(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) throws {
         // Created after the session is active, so the input node has the route's format.
         let engine = AVAudioEngine()
         self.engine = engine
@@ -141,6 +167,15 @@ final class VoiceAudioInput: @unchecked Sendable {
         try engine.start()
     }
 
+    private func closeEngine() {
+        if let engine {
+            if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
+            if engine.isRunning { engine.stop() }
+        }
+        tapInstalled = false
+        engine = nil
+    }
+
     /// Built in a nonisolated static context: the block must not inherit any actor, it is
     /// called on an audio thread.
     private static func tapBlock(_ processor: TapProcessor) -> AVAudioNodeTapBlock {
@@ -149,12 +184,7 @@ final class VoiceAudioInput: @unchecked Sendable {
 
     private func stopOnQueue() {
         stopped = true
-        if let engine {
-            if tapInstalled { engine.inputNode.removeTap(onBus: 0) }
-            if engine.isRunning { engine.stop() }
-        }
-        tapInstalled = false
-        engine = nil
+        closeEngine()
         meter.rest()
         if sessionActive {
             sessionActive = false

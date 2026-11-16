@@ -592,6 +592,8 @@ final class WalkingAudio: NSObject {
             problem = "Listening did not work. \(detail)"
             recognizer.abort()
             endListening(with: "")
+            // Said aloud: on a walk nobody reads the screen. Not the detail.
+            deliver(.notice("The microphone did not open. Press the button to try again."))
         case .interrupted:
             // A route change (headphones gone): what was said so far counts.
             onLog?("mic · interrupted by the system")
