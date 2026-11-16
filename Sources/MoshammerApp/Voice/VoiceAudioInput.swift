@@ -36,6 +36,44 @@ final class VoiceLevelMeter: Sendable {
     }
 }
 
+/// A microphone that someone else keeps open (walking mode, ADR 0026): its buffers go to
+/// whoever listens right now, and to nobody otherwise.
+///
+/// iOS does not let an app start recording while it is in the background or the device is
+/// locked. A walk is mostly that, so its microphone is opened once, at the start, and a
+/// listening only plugs into it.
+final class VoiceMicrophoneFeed: Sendable {
+    private struct State {
+        var sink: (@Sendable (AVAudioPCMBuffer) -> Void)?
+        var owner = 0
+    }
+
+    private let state = Mutex(State())
+
+    /// From the microphone's tap, on an audio thread.
+    func deliver(_ buffer: AVAudioPCMBuffer) {
+        let sink = state.withLock { $0.sink }
+        sink?(buffer)
+    }
+
+    /// Buffers go to `sink` from now on. The number is for `disconnect`.
+    func connect(_ sink: @escaping @Sendable (AVAudioPCMBuffer) -> Void) -> Int {
+        state.withLock {
+            $0.owner += 1
+            $0.sink = sink
+            return $0.owner
+        }
+    }
+
+    /// Does nothing when someone else has connected since.
+    func disconnect(_ owner: Int) {
+        state.withLock {
+            guard $0.owner == owner else { return }
+            $0.sink = nil
+        }
+    }
+}
+
 enum VoiceAudioError: Error, LocalizedError {
     case noInput
     case converter
@@ -74,13 +112,14 @@ final class VoiceAudioInput: @unchecked Sendable {
 
     let meter = VoiceLevelMeter()
 
-    /// `false` during a walk (ADR 0023): walking mode holds the audio session (category,
-    /// activation) for the whole walk, and this class only opens and closes the
-    /// microphone tap in it. `true`, the default, is dictation as described above.
-    private let managesSession: Bool
+    /// Set during a walk (ADR 0023, 0026): walking mode holds the audio session and the
+    /// open microphone for the whole walk, and this class only plugs into it. `nil`, the
+    /// default, is dictation as described above.
+    private let feed: VoiceMicrophoneFeed?
+    private var feedOwner: Int?
 
-    init(managesSession: Bool = true) {
-        self.managesSession = managesSession
+    init(feed: VoiceMicrophoneFeed? = nil) {
+        self.feed = feed
     }
 
     /// Opens the microphone and feeds `continuation` with buffers in `format`.
@@ -113,20 +152,23 @@ final class VoiceAudioInput: @unchecked Sendable {
     /// configuration changes).
     func isRunning() async -> Bool {
         await withCheckedContinuation { (done: CheckedContinuation<Bool, Never>) in
-            Self.queue.async { done.resume(returning: self.engine?.isRunning ?? false) }
+            Self.queue.async { done.resume(returning: self.feedOwner != nil || self.engine?.isRunning ?? false) }
         }
     }
 
     private func startOnQueue(format: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation) throws {
         guard !stopped else { throw CancellationError() }
-        if managesSession {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.record, mode: .measurement, options: [])
-            // The start/stop cue is a haptic; without this, haptics are muted while recording.
-            try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
-            try session.setActive(true, options: [])
-            sessionActive = true
+        if let feed {
+            let processor = FeedProcessor(to: format, continuation: continuation, meter: meter)
+            feedOwner = feed.connect { buffer in processor.process(buffer) }
+            return
         }
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(.record, mode: .measurement, options: [])
+        // The start/stop cue is a haptic; without this, haptics are muted while recording.
+        try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+        try session.setActive(true, options: [])
+        sessionActive = true
 
         // On a Bluetooth headset the first try can fail with an unspecified hardware error
         // (`'what'`, 2003329396): the route is still changing over to the headset's
@@ -184,12 +226,39 @@ final class VoiceAudioInput: @unchecked Sendable {
 
     private func stopOnQueue() {
         stopped = true
+        if let feedOwner { feed?.disconnect(feedOwner) }
+        feedOwner = nil
         closeEngine()
         meter.rest()
         if sessionActive {
             sessionActive = false
             try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         }
+    }
+}
+
+/// For a microphone that stays open across route changes: the format of its buffers can
+/// change (48 kHz built-in, 24 kHz Bluetooth headset), and the conversion follows it.
+/// Called from one audio thread at a time.
+private final class FeedProcessor: @unchecked Sendable {
+    private let outputFormat: AVAudioFormat
+    private let continuation: AsyncStream<AnalyzerInput>.Continuation
+    private let meter: VoiceLevelMeter
+    private var inputFormat: AVAudioFormat?
+    private var processor: TapProcessor?
+
+    init(to outputFormat: AVAudioFormat, continuation: AsyncStream<AnalyzerInput>.Continuation, meter: VoiceLevelMeter) {
+        self.outputFormat = outputFormat
+        self.continuation = continuation
+        self.meter = meter
+    }
+
+    func process(_ buffer: AVAudioPCMBuffer) {
+        if inputFormat != buffer.format {
+            inputFormat = buffer.format
+            processor = try? TapProcessor(from: buffer.format, to: outputFormat, continuation: continuation, meter: meter)
+        }
+        processor?.process(buffer)
     }
 }
 

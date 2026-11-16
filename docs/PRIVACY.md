@@ -26,8 +26,10 @@ Terminal content is shown and then gone: it is not written to disk or to any log
 - **Walking mode** (off unless you turn it on) reads what Claude Code says on your hosts
   aloud with the system voice and types your spoken replies into its panes. For that it
   follows Claude Code's own conversation files on the host during the walk. The
-  microphone is used only during a walk (after a read-out, and with "Talking stops the
-  read-out" also while the app speaks), speech is recognised on the iPhone, and what is
+  microphone is open for the whole walk, because iOS does not let a locked iPhone start
+  recording; its sound is only passed to speech recognition while the app listens (after
+  a read-out, and with "Talking stops the read-out" also while the app speaks) and is
+  dropped otherwise. Speech is recognised on the iPhone, and what is
   read and what you reply are neither stored nor written to any log. For troubleshooting,
   the app keeps a list of what happened on the current walk, including what it heard you
   say, in memory only; it is dropped when the next walk starts or the app closes, and

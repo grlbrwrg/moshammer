@@ -62,6 +62,10 @@ enum WalkingVoiceCatalog {
 @MainActor
 final class WalkingKeepAlive {
     let engine = AVAudioEngine()
+    /// The walk's microphone (ADR 0026): open as long as the engine runs, because iOS does
+    /// not let a locked or backgrounded app start recording. What it picks up goes to the
+    /// listening that is on, and nowhere otherwise.
+    let microphone = VoiceMicrophoneFeed()
     private let silence = AVAudioPlayerNode()
     private let cues = AVAudioPlayerNode()
     private var format: AVAudioFormat?
@@ -73,6 +77,12 @@ final class WalkingKeepAlive {
     func start() throws {
         let format = try self.attachedFormat()
         if !engine.isRunning {
+            // Again after every stop: the input's format changes with the route.
+            let input = engine.inputNode
+            input.removeTap(onBus: 0)
+            let inputFormat = input.outputFormat(forBus: 0)
+            guard inputFormat.sampleRate > 0, inputFormat.channelCount > 0 else { throw VoiceAudioError.noInput }
+            input.installTap(onBus: 0, bufferSize: 4096, format: inputFormat, block: Self.tapBlock(microphone))
             engine.prepare()
             try engine.start()
         }
@@ -81,6 +91,12 @@ final class WalkingKeepAlive {
             silence.scheduleBuffer(buffer, at: nil, options: .loops)
         }
         silence.play()
+    }
+
+    /// Built in a nonisolated static context: the block is called on an audio thread and
+    /// must not inherit the main actor.
+    private nonisolated static func tapBlock(_ microphone: VoiceMicrophoneFeed) -> AVAudioNodeTapBlock {
+        { buffer, _ in microphone.deliver(buffer) }
     }
 
     func stop() {
@@ -153,15 +169,14 @@ final class WalkingKeepAlive {
 /// Held from `start()` to `stop()`:
 /// - category `.playAndRecord`: the app speaks and listens in turns without switching
 ///   categories (a switch would drop the Bluetooth route each time);
-/// - mode `.voiceChat` (`sessionMode`): the system's processing for two-way speech. It is a
-///   property of the session, so it also covers the microphone engine that
-///   `VoiceAudioInput` opens for every stretch of listening;
+/// - mode `.voiceChat` (`sessionMode`): the system's processing for two-way speech;
 /// - `.allowBluetoothHFP`: a headset's microphone is used; `.defaultToSpeaker`: without
 ///   headphones the app is heard from the speaker, not the earpiece;
 /// - not mixable: the app becomes the Now Playing app, so the headphone button reaches
 ///   it, and other audio stops for the walk.
-/// `VoiceRecognizer.usesExternalAudioSession` keeps the dictation code from changing or
-/// deactivating this session.
+/// `VoiceRecognizer.externalMicrophone` keeps the dictation code from changing or
+/// deactivating this session and from opening a microphone of its own: the walk's is
+/// open from start to end (`WalkingKeepAlive.microphone`, ADR 0026).
 ///
 /// ## Never stuck
 /// Every `speak` is answered with exactly one `speechFinished` and every `listen` with
@@ -294,7 +309,7 @@ final class WalkingAudio: NSObject {
         interrupted = false
         synthesizer.delegate = self
         synthesizer.usesApplicationAudioSession = true
-        recognizer.usesExternalAudioSession = true
+        recognizer.externalMicrophone = keepAlive.microphone
         recognizer.onEvent = { [weak self] event in self?.handle(event) }
         // The model is loaded before the microphone is wanted: otherwise the first words
         // after the button are lost while it loads.

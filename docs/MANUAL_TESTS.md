@@ -1746,6 +1746,13 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     reply in the listen window reaches the pane. Report the time if nothing was read.
 28. 📱 With the phone locked, press the headphone button and speak a message.
     Expected: as in steps 13 and 14, without touching the phone.
+28a. 📱 With the phone locked for the whole time, have three exchanges in a row: the agent
+    reads, you reply in the listen window, it answers.
+    Expected: every reply is heard and sent; the log has no "recogniser failed" line. The
+    microphone indicator (orange dot) is on for the whole walk and goes out at "End walk".
+28b. 📱 With the phone locked, take the headphones out during a walk and put them back in.
+    Expected: listening still works after each change (the log shows the route and
+    "audio · route or format changed").
 29. 📱 Unlock the phone after the app lock's timeout.
     Expected: the app asks for Face ID as always; behind it the walking screen with the
     current state. The walk never stopped.

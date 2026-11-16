@@ -25,11 +25,11 @@ final class VoiceRecognizer {
     /// Events for the machine, on the main actor.
     var onEvent: ((VoiceEvent) -> Void)?
 
-    /// Set by walking mode (ADR 0023), which holds the audio session for the whole walk:
-    /// a capture then opens the microphone in that session and leaves category and
-    /// activation alone. `false` (dictation): every capture sets up and gives back the
-    /// session itself.
-    var usesExternalAudioSession = false
+    /// Set by walking mode (ADR 0023, 0026), which holds the audio session and an open
+    /// microphone for the whole walk: a capture then takes its audio from there and leaves
+    /// session and microphone alone. `nil` (dictation): every capture sets up and gives
+    /// back both itself.
+    var externalMicrophone: VoiceMicrophoneFeed?
 
     /// Waiting this long for the recogniser's last results after the microphone stopped;
     /// then the tentative text is taken as it is.
@@ -183,7 +183,7 @@ final class VoiceRecognizer {
                     await setup.analyzer.cancelAndFinishNow()
                     return
                 }
-                let audio = VoiceAudioInput(managesSession: !self.usesExternalAudioSession)
+                let audio = VoiceAudioInput(feed: self.externalMicrophone)
                 self.capture = Capture(analyzer: setup.analyzer, input: setup.input, audio: audio)
                 self.collectResults(of: setup.transcriber, token: token)
                 try await setup.analyzer.start(inputSequence: setup.stream)
