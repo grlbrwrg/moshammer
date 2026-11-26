@@ -28,7 +28,7 @@ Terminal content is shown and then gone: it is not written to disk or to any log
   follows Claude Code's own conversation files on the host during the walk. The
   microphone is open for the whole walk, because iOS does not let a locked iPhone start
   recording; its sound is only passed to speech recognition while the app listens (after
-  a read-out, and with "Talking stops the read-out" also while the app speaks) and is
+  a read-out, and during one to hear you say "stop", unless that is switched off) and is
   dropped otherwise. Speech is recognised on the iPhone, and what is
   read and what you reply are neither stored nor written to any log. For troubleshooting,
   the app keeps a list of what happened on the current walk, including what it heard you

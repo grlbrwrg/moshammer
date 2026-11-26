@@ -15,7 +15,7 @@ Until now every listening opened a microphone engine of its own and closed it af
 - The walk's one audio engine (`WalkingKeepAlive`, which already plays the silence that
   keeps the app alive) also has the microphone, from the start of the walk, which is
   always in the foreground, to its end.
-- A listening (and talk-over, ADR 0025) plugs into that microphone
+- A listening (and the stop word, ADR 0027) plugs into that microphone
   (`VoiceMicrophoneFeed`). While none is on, the buffers are dropped where they arrive:
   not analysed, not stored, not sent anywhere.
 - The feed follows route changes: the engine is restarted with the new input format and

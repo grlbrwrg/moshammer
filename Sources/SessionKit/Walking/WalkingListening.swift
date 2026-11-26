@@ -85,11 +85,6 @@ public struct WalkingListening: Sendable {
         self.lastChange = time
     }
 
-    /// The user is speaking right now, known from elsewhere (they talked over a read-out).
-    public mutating func spoke(time: Double) {
-        self.lastVoice = time
-    }
-
     /// The microphone's level right now, 0…1; about ten times a second.
     public mutating func sound(level: Double, time: Double) {
         if self.gate.isVoice(level: level) { self.lastVoice = time }

@@ -56,7 +56,7 @@ public enum MoshPredictionMode: String, ConfigEnum {
     case never
 }
 
-/// When talking stops walking mode's read-out (`app.walking_talk_over`, ADR 0025).
+/// When saying "stop" ends walking mode's read-out (`app.walking_talk_over`, ADR 0027).
 public enum WalkingTalkOver: String, ConfigEnum {
     /// With headphones only: on the speaker the microphone hears the read-out itself.
     case headphones

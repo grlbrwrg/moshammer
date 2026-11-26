@@ -96,7 +96,7 @@ struct SettingsView: View {
             Toggle("Walking mode", isOn: appSetting(\.walkingMode))
             if app.configuration.app.walkingMode {
                 Toggle("Read back before sending", isOn: appSetting(\.walkingReadBack))
-                Picker("Talking stops the read-out", selection: appSetting(\.walkingTalkOver)) {
+                Picker("“Stop” ends a read-out", selection: appSetting(\.walkingTalkOver)) {
                     Text("With headphones").tag(WalkingTalkOver.headphones)
                     Text("Always").tag(WalkingTalkOver.always)
                     Text("Never").tag(WalkingTalkOver.off)
@@ -110,7 +110,7 @@ struct SettingsView: View {
         } header: {
             Text("Walking mode")
         } footer: {
-            Text("For a walk with the phone in a pocket: what Claude Code says in the Zellij panes you choose is read aloud, without code blocks, and you answer by voice or after the headphone button. Start it from the home screen or the session drawer while a session is open. The host needs Zellij 0.44 or newer and Linux. Talking stops the read-out: start to talk while an agent speaks and it stops; what you say is your message, and “understood”, “okay” or “skip” alone just stops it. On the speaker the microphone hears the read-out too, so “Always” may stop it by itself. Both apply from the next walk. Read back: a message is repeated before it is sent, and “cancel” or the headphone button drops it.")
+            Text("For a walk with the phone in a pocket: what Claude Code says in the Zellij panes you choose is read aloud, without code blocks, and you answer by voice or after the headphone button. Start it from the home screen or the session drawer while a session is open. The host needs Zellij 0.44 or newer and Linux. “Stop” ends a read-out: say “stop” while an agent speaks and the rest of its turn is skipped, as with the headphone button; after the tone you can reply. Other talk and noise do not stop it. On the speaker the microphone hears the read-out too, so with “Always” an agent that says “stop” may stop itself. Both apply from the next walk. Read back: a message is repeated before it is sent, and “cancel” or the headphone button drops it.")
         }
     }
 

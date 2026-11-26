@@ -119,7 +119,7 @@ final class WalkingModel: ObservableObject {
         try audio.start()
         // Again: only now is the route the walk's own (the line above is from before).
         log.addRoute()
-        log.add("talk-over · \(audio.talkOver.rawValue)")
+        log.add("stop word · \(audio.talkOver.rawValue)")
 
         for target in targets {
             let feed = WalkingFeed(host: target.host, session: target.session, panes: target.panes.map(\.pane.id))
@@ -263,9 +263,8 @@ final class WalkingModel: ObservableObject {
         case .notice(let text): "notice: \(text)"
         case .speechFinished: "speech finished"
         case .heard(let text): text.isEmpty ? "heard nothing" : "heard “\(text)”"
-        case .heardWhileSpeaking(let text): "heard while speaking “\(text)”"
         case .button: "button"
-        case .talkOver: "the user talks over the read-out"
+        case .stopWord: "the user said “stop” while the app spoke"
         }
     }
 

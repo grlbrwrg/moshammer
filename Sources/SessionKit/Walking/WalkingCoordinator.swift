@@ -10,7 +10,7 @@ import Foundation
 /// - When an agent's turn is over and its words are spoken, the microphone opens for a
 ///   moment. What is said then goes to that agent.
 /// - The button while an agent is being spoken skips the rest of its turn and opens the
-///   microphone for it.
+///   microphone for it. "stop", said while the app speaks, is the button (ADR 0027).
 /// - The button opens the microphone at any other time; that message goes to the agent
 ///   last talked to. A message that begins with an agent's name goes to that agent.
 /// - "repeat", "status" and "skip" are commands, when they are all that was said.
@@ -52,13 +52,10 @@ public struct WalkingCoordinator: Sendable {
         /// The listening asked for by the last `listen` ended: the transcript, empty when
         /// nothing was said in the window.
         case heard(String)
-        /// Heard while the app itself was speaking, where the app can do that. Only "skip"
-        /// is acted on.
-        case heardWhileSpeaking(String)
         /// The headphone button, or the one on screen.
         case button
-        /// The user started to talk while the app speaks (ADR 0025).
-        case talkOver
+        /// The user said "stop" while the app speaks (`WalkingStopWord`, ADR 0027).
+        case stopWord
     }
 
     public enum Cue: Equatable, Sendable {
@@ -124,8 +121,6 @@ public struct WalkingCoordinator: Sendable {
     private var lastReadOut: Utterance?
     /// `lastReadOut` is everything an agent said in a turn, not one stretch of it.
     private var lastReadOutIsWholeTurn = false
-    /// The read-out the user talked over, until what they said is known.
-    private var talkedOver: Utterance?
 
     public init(agents: [Agent], configuration: Configuration = Configuration()) {
         self.agents = agents
@@ -190,19 +185,6 @@ public struct WalkingCoordinator: Sendable {
             switch self.phase {
             case .listening(let replyTo):
                 self.phase = .idle
-                if let interrupted = self.talkedOver {
-                    self.talkedOver = nil
-                    if Self.words(transcript).isEmpty {
-                        // Nobody spoke after all: the read-out again, from its start.
-                        self.queue.insert(interrupted, at: 0)
-                        return self.speakNextIfIdle()
-                    }
-                    if let agent = interrupted.agent, interrupted.isReply {
-                        // The rest of that turn is not wanted either.
-                        if self.spoke.contains(agent) { self.skipped.insert(agent) }
-                        self.queue.removeAll { $0.agent == agent && $0.isReply }
-                    }
-                }
                 return self.interpret(transcript, replyTo: replyTo)
             case .awaitingCancel(let agent, let text):
                 self.phase = .idle
@@ -214,25 +196,16 @@ public struct WalkingCoordinator: Sendable {
                 return []
             }
 
-        case .heardWhileSpeaking(let transcript):
-            guard case .speaking = self.phase, Self.command(Self.words(transcript)) == .skip else { return [] }
-            return [.stopSpeaking]
-
-        case .talkOver:
-            // What is spoken stops and the user is heard out: a reply to the agent that
-            // spoke, or after the app's own words a message like one after the button.
-            // Not while a message is read back: there only "cancel" counts.
-            //
-            // Whether the rest of the agent's turn is dropped is decided when the words
-            // are in: a noise that passed for a voice must not cost the read-out.
-            guard case .speaking(var utterance) = self.phase else { return [] }
-            self.talkedOver = utterance
-            utterance.invitesReply = true
-            self.phase = .speaking(utterance)
-            return [.stopSpeaking]
+        case .stopWord:
+            // The button, for as long as the app speaks: the rest of an agent's turn is
+            // skipped and the microphone opens for it; a message that is read back is
+            // dropped. At any other time the word is part of what is being said.
+            switch self.phase {
+            case .speaking, .readingBack: return self.handle(.button)
+            default: return []
+            }
 
         case .button:
-            if case .speaking = self.phase {} else if case .listening = self.phase {} else { self.talkedOver = nil }
             switch self.phase {
             case .idle:
                 self.phase = .listening(replyTo: nil)

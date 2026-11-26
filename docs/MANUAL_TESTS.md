@@ -1706,22 +1706,30 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     after you stop, not while you speak. A one-word reply ("Fine.") is sent about 2 s
     after it, without a 5 s wait. In silence the window still ends after 5 s with
     "No reply.". The log has "mic · levels in hundredths …" for each listening.
-23f. 📱 With headphones: while an agent reads a long answer, start to say "No, do it the
-    other way round".
-    Expected: the read-out stops within about half a second, no tone; when you stop, the
-    whole sentence including "No" is sent to that agent. The rest of its answer is not
-    read. Log: "talk-over · a voice while speaking", "mic · kept open from the talk-over".
-23g. 📱 With headphones: while an agent reads, say only "understood".
-    Expected: the read-out stops, nothing is sent, the next agent's words (if any) follow.
-23h. 📱 With headphones: while an agent reads, clap once or cough, and walk a few steps
-    outdoors.
-    Expected: the read-out goes on. If it does stop, it starts again from its beginning
-    about 2 s later, and nothing is sent.
-23i. 📱 Without headphones (speaker): a read-out is not stopped by talking (setting "With
-    headphones"). Then Settings → Walking mode → Talking stops the read-out: "Always", a
-    new walk, and let an agent read a long answer without saying anything.
-    Expected: the read-out is not stopped by its own sound. (Unknown: this is the check
-    whether "Always" is usable on the speaker.) "Never": talking never stops it.
+23f. 📱 With headphones: while an agent reads a long answer, say "stop", once, at a normal
+    volume. (ADR 0027; replaces the talk-over checks of ADR 0025.)
+    Expected: the read-out stops within about 1 to 2 s, then the "listening" tone; the
+    rest of that answer is not read. Say "No, do it the other way round" after the tone:
+    it is sent to that agent. Say nothing instead: "No reply.", and the next agent's
+    words (if any) follow. Log: "stop word · heard 0.x s after it was asked". Please
+    report that number, and the walk's log if "stop" was not heard.
+23g. 📱 With headphones: while an agent reads, talk for a few seconds without the word
+    ("so what I wanted to say is this"), and say a sentence that ends in it ("I think he
+    should stop").
+    Expected: the read-out goes on through both. Log: "stop word · N other words …".
+23h. 📱 With headphones, outdoors: let an agent read a long answer in wind, while
+    walking; clap once, cough.
+    Expected: the read-out goes on without a break and never starts again from its
+    beginning. Then say "stop" in the wind: it stops (report if it takes two tries).
+23i. 📱 Without headphones (speaker): saying "stop" does not end a read-out (setting "With
+    headphones"). Then Settings → Walking mode → “Stop” ends a read-out: "Always", a new
+    walk, and let an agent read a long answer without saying anything; then say "stop".
+    Expected: the read-out is not stopped by its own sound, and "stop" ends it.
+    (Unknown: this is the check whether "Always" is usable on the speaker.) "Never":
+    only the button stops a read-out.
+23j. 📱 With headphones and Settings → Walking mode → Read back on: send a message, and
+    say "stop" while it is repeated.
+    Expected: the "dropped" tone; the message is not sent.
 23e. 📱 Settings → Walking mode → Speaking speed: choose "1.5 ×", start a new walk.
     Expected: read-outs and the app's own words are clearly faster and still easy to
     follow; "Normal" is the pace of before. `walking_speech_rate = 1.5` is in config.toml.

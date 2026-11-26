@@ -250,6 +250,14 @@ final class VoiceRecognizer {
         }
     }
 
+    /// Asks the recogniser for what it has heard so far, as final results, while the
+    /// capture goes on (walking mode's stop word, ADR 0027). Left alone it reports in
+    /// bursts, seconds after the words. Nothing happens for audio it has reported already.
+    func flush() {
+        guard let capture else { return }
+        Task { try? await capture.analyzer.finalize(through: nil) }
+    }
+
     /// Stops everything in flight at once. No event follows.
     func abort() {
         epoch += 1

@@ -1,5 +1,8 @@
 # 0025: Walking mode: talking stops the read-out
 
+**Superseded by [0027](0027-walking-mode-stop-word.md):** outdoors, wind stopped the
+read-outs. A voice no longer stops one; the word "stop" does.
+
 ## Context
 
 A read-out can be long, and the only way to stop one was the headphone button. The

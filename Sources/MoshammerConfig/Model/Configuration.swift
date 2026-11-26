@@ -86,7 +86,7 @@ public struct AppSettings: Sendable, Equatable {
     /// (`walking_speech_rate`, 0.5…2). Optional in the file; default 1.
     public var walkingSpeechRate: Double
     public static let allowedWalkingSpeechRate = 0.5...2.0
-    /// When talking stops walking mode's read-out (`walking_talk_over`). Optional in the
+    /// When saying "stop" ends walking mode's read-out (`walking_talk_over`). Optional in the
     /// file; default `headphones`.
     public var walkingTalkOver: WalkingTalkOver
     /// `[app.walking_voices]`: in walking mode, the voice that reads a Zellij tab's or session's

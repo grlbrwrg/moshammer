@@ -81,7 +81,7 @@ public enum ConfigSchema {
                       "How fast walking mode speaks, as a multiple of the normal pace; 0.5 to 2."),
                 Field("walking_talk_over", "string", allowed: values(WalkingTalkOver.self),
                       default: quoted(app.walkingTalkOver.rawValue),
-                      "In walking mode, starting to talk stops the read-out and what you say is your message. \"headphones\": only with headphones (on the speaker the microphone hears the read-out itself)."),
+                      "In walking mode, saying \"stop\" while an agent is read out ends that turn, like the headphone button, and the microphone opens for your reply. \"headphones\": only with headphones (on the speaker the microphone hears the read-out itself)."),
                 Field("walking_voices", "table", default: "none", "Voices for walking mode: [app.walking_voices]."),
             ]),
             Table(header: "[app.walking_voices]", path: ["app", "walking_voices"],
