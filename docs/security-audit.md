@@ -69,11 +69,13 @@ Everything in the app that opens a connection or hands a URL to the system:
 | Share sheet | `ExportSupport.swift`, `KeysView.swift` (public key) | The user shares |
 | `NWPathMonitor` | `SessionTransports.swift` | Always; observes, sends nothing |
 | SSH exec to the config sync host (ADR 0017) | `SessionKit/ConfigSync/ConfigSyncRemote.swift`, started by `Config/ConfigSyncController.swift` | Only with Config sync switched on (off by default): at launch and on return to the foreground (at most every 5 minutes), after a save, and on "Check now" |
+| SSH exec to the hosts of a walk (ADR 0023, added 2026-11-29) | `SessionKit/Walking/SSHWalkingHost.swift`, opened by `Walking/WalkingSetup.swift` | Only with walking mode switched on (off by default): from the walk's start screen until the walk ends or the screen is left. Section 12 |
 
 Not present anywhere in `Sources/`: `URLSession`, `URLRequest`, `NWConnection` (outside
 swift-nio-transport-services), `WKWebView`, `CFNetwork`, StoreKit, MetricKit, CloudKit or
 iCloud key-value storage, push or local notifications, background tasks beyond the two
-seconds that flush pending writes, any analytics, advertising or crash-reporting SDK.
+seconds that flush pending writes (and, since ADR 0023, the `audio` background mode while a
+walk runs: section 12), any analytics, advertising or crash-reporting SDK.
 Dependencies are the Swift packages in `Package.resolved` and libghostty-vt; none of them
 phones home (swift-nio and swift-nio-ssh only do what `Transport` asks).
 
@@ -283,6 +285,9 @@ committed file is current. Run it after every dependency update.
 5. Still open from ADR 0013: CC BY 4.0 icon glyphs (Nerd Fonts). Unchanged by this pass.
 6. **VoiceOver model for the terminal** (section 6): one element with the last lines is the
    M10 scope. Whether that is useful enough is a judgement for someone who uses VoiceOver.
+7. **Walking mode, messages from a locked phone** (section 12, added 2026-11-29): whether
+   `app.walking_read_back` should be on by default, so that every spoken message is repeated
+   and can be cancelled before it reaches an agent.
 
 ## 11. Config backup and host sync (ADR 0017, added 2026-11-11)
 
@@ -324,3 +329,92 @@ Not verified on a device (MANUAL_TESTS "Config backup and host sync").
   and never ask for a password or a host key; they only change a status line and an
   indicator.
 
+
+## 12. Walking mode (ADRs 0023–0027, added 2026-11-29)
+
+Scope: `Sources/SessionKit/Walking`, `Sources/MoshammerApp/Walking`, what a walk uses of
+`Sources/MoshammerApp/Voice` (the microphone feed, the recogniser) and
+`Transport/SSHExecStream.swift`. Walking mode is off unless `app.walking_mode` is set.
+Checked on Linux (`swift test`; `WalkingInteropTests` with `MOSHAMMER_INTEROP=1` against the
+docker server). Nothing here was verified on a device (MANUAL_TESTS "Walking mode").
+
+No High finding. Fixed in this pass:
+
+| # | Severity | Finding | Fix |
+|---|---|---|---|
+| F11 | Medium | `SSHWalkingHost.stream` copied the chunks of a streamed command into an `AsyncThrowingStream` of its own, which buffers without limit. That switched off the flow control of `SSHExecStream`: a host that prints faster than the phone reads (a long conversation file, or a host that means harm) filled the phone's memory. Same kind as F1. | The stream fetches a chunk only when its consumer asks (`AsyncThrowingStream(unfolding:)`), so the command blocks in its write. Test: `WalkingInteropTests.aStreamThatIsNotReadHoldsTheCommandBack` (48 MiB, not read for four seconds: before the fix the command had finished). `Sources/SessionKit/Walking/SSHWalkingHost.swift` |
+| F12 | Medium | A spoken message could be typed, with Enter after it, into an agent that was asking the user something. ADR 0024 says such a question is not answered by voice, but only the automatic opening of the microphone was held back: after the button, or with the agent's name, the message was sent. Enter in a question takes the answer that is marked, which for a permission question is usually "yes". What Claude Code does with the pasted text was not tried here. | `WalkingCoordinator.deliver` sends nothing to an agent whose status is `waiting`; the app says "… is waiting for you. Nothing was sent." Also checked before a message is read back, and again when it would go out. Tests: `nothingIsTypedIntoAnAgentThatAsksAQuestion`, `aQuestionThatComesUpWhileAMessageIsReadBackStopsIt`. |
+
+- **Logging.** The searches of section 2 were run again over all of `Sources/`: no `print`,
+  `NSLog`, `os_log`, `Logger` or file output. The walk has a list of its own
+  (`WalkingLog`, shown by `WalkingDiagnostics`): in memory, at most 1500 lines, replaced
+  when the next walk starts and gone when the app ends. It is never written to a file or
+  to the system log; it leaves the app only through "Copy log", which puts it on the
+  general pasteboard like other copies (section 4).
+  - In it: what the recogniser heard of the user (tentative and final results), the names
+    the user gave the agents, Zellij session and tab names, profile names, the audio
+    route's port names (a headset's name is often its owner's), microphone levels as
+    numbers, the recogniser's error texts, the app and iOS versions.
+  - Not in it: what an agent said (its length only, `WalkingModel.describe`), what the
+    recogniser hears while the app speaks (the number of words only: on the speaker these
+    can be the agent's words), host addresses, keys, passwords.
+  - Reasons for a failed side channel or a failed paste are neither spoken nor written
+    down: they can quote the host's output.
+- **Network.** One more SSH connection per host for the length of the walk
+  (`SSHWalkingHost`), with the profile's key or password and with known hosts only
+  (`TrustOnFirstUseVerifier` without a prompt: an unknown or changed host key fails). Row
+  added to the table of section 3. Speech is recognised on the device (`SpeechAnalyzer`,
+  the recogniser of dictation; its English model is downloaded by iOS only after the
+  question on the start screen) and spoken by `AVSpeechSynthesizer`. Nothing else.
+- **Commands run on the host** (exec channels without a PTY, through the login shell):
+  - `zellij --session <s> action list-panes --all --json`
+  - `zellij --session <s> action paste --pane-id terminal_<n> -- <text>`, then
+    `… send-keys --pane-id terminal_<n> Enter`
+  - two `sh` scripts of `ClaudeSessionCommands`: one prints which panes have a Claude Code,
+    one follows them once a second until the channel closes.
+
+  Every word is single-quoted. `<s>` comes from the profile's startup command, `<n>` is an
+  integer parsed from Zellij's own list. `<text>` is the dictated message as one word after
+  `--`, with control characters replaced by spaces, so speech cannot become shell syntax,
+  an option or the end of a paste. In the scripts, only digits reach `eval`: a process id
+  taken from a file name and a pane number taken from the environment, both checked with
+  `case`; the session id and the status are cut down to `[0-9a-f-]` and `[a-z_]` and
+  assigned by reference. The scripts read files of the login user only
+  (`~/.claude/sessions/*.json`, `/proc/<pid>/environ` of those processes, the conversation
+  file) and write nothing. The follower ends with its channel
+  (`ZellijPaneCommands.tiedToInput`; the interop test checks that none is left).
+- **What crosses the connection.** Whole lines of the conversation file that contain
+  `"type":"assistant"`. Such a line can be the agent's reply, its thinking, or a tool call
+  with the content of a file. They travel over the user's own SSH connection to the phone,
+  where only the text of the agent's replies in the main conversation is used
+  (`ClaudeFollowEvent.spokenText`) and the rest is dropped; a line over 4 MiB is dropped
+  unread. Nothing is stored.
+- **What the app holds while a walk runs:** up to eight utterances waiting to be spoken,
+  each agent's words of its current turn and the last read-out (for "repeat"), the user's
+  last message for the walk's screen, and the log above. All of it in memory, gone with
+  the walk or the app.
+- **Microphone** (ADR 0026). Open from the start of a walk to its end, and iOS shows its
+  indicator for that long. Every buffer goes to `VoiceMicrophoneFeed.deliver`, which hands
+  it to whoever listens at that moment and drops it otherwise. There are two listeners:
+  the listening after a read-out or the button, and the recogniser that waits for "stop"
+  while the app speaks (`app.walking_talk_over`: with headphones only, unless changed). No
+  audio is written anywhere: there is no `AVAudioFile` or recorder in `Sources/`.
+- **Lock screen.** Now Playing shows "Walking mode" and "Moshammer", never an agent's
+  words. The walk's own screen shows the words being spoken and the user's last message; it
+  is under the app's cover whenever the app is not active (section 5).
+- **Storage.** Nothing new on disk or in the Keychain. The settings are in config.toml
+  (`app.walking_*`); `app.walking_voices` holds Zellij session and tab names, which then
+  are part of the config backup and of a config sync.
+- **`docs/PRIVACY.md`** was compared with the code: its walking mode paragraph says what
+  the app does.
+
+Left as it is:
+
+| Severity | Item | Why |
+|---|---|---|
+| Medium | During a walk the phone takes spoken messages while it is locked and while the app lock is on: in the seconds after a read-out, after the headphone button, and after the play/pause control on the lock screen. Whoever is within reach of the microphone or the lock screen can have text typed into a coding agent, which may act on it. | It is what the feature is. The walk is started by the user in the open app, shows as Now Playing and ends with "End". What limits the damage: F12, the agent's own permission rules, and `app.walking_read_back` with "cancel". For the maintainer to decide whether read-back should be the default. |
+| Low | An agent's words are spoken on the phone's speaker when no headphones are connected, and after headphones disconnect. | By design (ADR 0023); whether a walk should pause when headphones go is an open device question. |
+| Low | What an agent says in one turn waits in memory to be spoken, and is kept for "repeat", without a size limit; the list of events between the follower and the screen has none either. | Bounded by how fast an agent writes and, since F11, by how fast the phone parses. A host that floods valid reply lines can still grow it; a cap would cut off long replies, which ADR 0024 wants read in full. |
+| Low | F12 goes by the status the host reports once a second: a message sent within about a second of a question appearing is still typed. | The status file is the only source; the gap is as long as the polling. |
+| Info | The follower picks lines by the text `"type":"assistant"`, so a line of another kind that quotes it is sent to the phone too. | It is dropped there: only entries whose own type is `assistant` are used. |
+| Info | The files the follower reads are not a documented interface of Claude Code (ADR 0024). | A changed layout breaks walking mode, not a security rule: an unknown status counts as working, so the microphone stays closed. |

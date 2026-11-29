@@ -16,9 +16,11 @@ import UIKit
 /// terminal sessions that the app may be suspended; the app lock only covers the screen).
 ///
 /// ## Privacy
-/// What the agents say and what the user replies pass through here and are neither logged nor kept: the only
-/// text held is the utterance being spoken right now and, for the screen, the user's last
-/// message with what became of it.
+/// What the agents say and what the user replies pass through here and are never written
+/// anywhere. Held in memory for the walk: the utterances waiting to be spoken and each
+/// agent's words of its turn (`WalkingCoordinator`, for "repeat"), the user's last message
+/// with what became of it (for the screen), and the walk's log (`WalkingDiagnostics`), which
+/// has what the user said and only the length of what agents said.
 @MainActor
 final class WalkingModel: ObservableObject {
     /// The chosen panes of one Zellij session on one host.
