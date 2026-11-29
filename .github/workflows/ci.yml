@@ -93,10 +93,10 @@ jobs:
         run: docker compose -f docker/compose.yml down
 
   macos-app:
-    # UNVERIFIED (M0): never run yet. Manual trigger only (private repo,
-    # macOS minutes are expensive). Builds the MoshammerApp library target for
-    # a generic iOS device with Xcode; it does not produce a signed .app (xtool
-    # does that on Linux).
+    # UNVERIFIED (M0): never run yet. Manual trigger only: development happens
+    # on Linux and nothing in the normal loop depends on this job. Builds the
+    # MoshammerApp library target for a generic iOS device with Xcode; it does
+    # not produce a signed .app (xtool does that on Linux).
     name: macOS (build app target for iOS, unverified)
     if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26

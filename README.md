@@ -15,6 +15,10 @@ and the like) inside Zellij from a phone.
   a terminal menu that send what Zellij and the agent expect; several live sessions with a
   switcher; a Zellij session picker.
 - **Voice input.** Dictate a prompt into the terminal; speech is recognised on the phone.
+- **Walking mode** (optional, off by default). With the phone in your pocket, what Claude
+  Code says in your Zellij panes is read aloud and you answer by voice. It needs Zellij
+  0.44 or newer and Claude Code on a Linux host. It is new and still being tried out on
+  walks.
 - **Keys stay on the phone.** Ed25519 keys in the Keychain or P-256 keys in the Secure Enclave, optional app
   lock with Face ID, host keys trusted on first use with a hard stop on a mismatch.
 - **One config file.** Everything is TOML (`config.toml`, visible in the Files app). The
