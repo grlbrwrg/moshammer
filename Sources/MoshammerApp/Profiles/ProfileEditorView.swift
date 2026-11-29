@@ -349,7 +349,13 @@ struct ProfileEditorView: View {
         } header: {
             Text("Key bar, gestures, theme, menu")
         } footer: {
-            Text("These are shared: editing one changes it for every host that uses it. More under Settings.")
+            VStack(alignment: .leading, spacing: 4) {
+                Text("These are shared: editing one changes it for every host that uses it. More under Settings.")
+                // A new host has the Zellij key bar and gestures; say so when it starts no Zellij.
+                if let hint = app.configuration.plainShellHint(for: draft) {
+                    Text(hint).foregroundStyle(Color.warningText)
+                }
+            }
         }
     }
 

@@ -1819,3 +1819,38 @@ step 27 (is the app still alive after 15 silent minutes), steps 31–33, and how
 and your own speech sound through the headphones during a walk.
 Not verifiable on Linux: everything in this section except the pane list, the following
 of Claude Code's files, what is read and the routing of messages (`swift test --filter "Walking|Claude"`); the app code was only compiled.
+
+## First run on a host without Zellij (2026-11-29)
+
+For someone who installs the app and adds a host that has no Zellij. Setup: the `Docker`
+host has Zellij, so make the default command fail there: a new host `Plain` with the
+`Docker` address, password sign-in, and the startup command `zellij-missing attach -c plain`.
+Delete `Docker`'s entry under Settings › Known hosts first, so that the host key is asked for.
+
+1. 📱 Connect to `Plain`.
+   Expected: the "Unknown host" prompt shows the key type and fingerprint and, below them,
+   "On the server, this prints it" with `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`
+   (or `…_ecdsa_key.pub` for an ECDSA key). The command can be selected. Run it in the
+   container (`docker exec moshammer-testserver ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`):
+   the fingerprints are the same. Trust.
+2. 📱 Sign in with the password.
+   Expected: the terminal shows the shell's "command not found" line, the chip says "Session
+   ended", and the card says "The startup command was not found on the host (exit status
+   127). Install it there, or clear the startup command in the host's settings to get a plain
+   shell." with a "Reopen" button.
+3. 📱 Edit `Plain` and tap "Clear (plain shell)". Scroll to "Key bar, gestures, theme, menu".
+   Expected: under the section, in the warning colour and readable in light and dark mode:
+   "This host does not start Zellij, but its key bar “Claude Code + Zellij” and gestures
+   “Default” send Zellij's keys, which a shell takes as typed keys. …". A host with the
+   default startup command shows no such line.
+4. 📱 Settings › Key bars › New from preset › "Plain shell"; Settings › Gesture maps › New from
+   preset › "Sessions only". Edit `Plain` again and choose both; set scrolling to "Local
+   scrollback". Save and connect.
+   Expected: the line of step 3 is gone once both are chosen. In the session: a shell prompt,
+   the key bar with arrows and no Zellij keys, a one-finger swipe types nothing, and
+   scrolling with the finger moves through the scrollback (`seq 200`).
+
+**Report back:** ✅/❌ per step; whether the texts of steps 1–3 fit their places at the
+default and at the largest text size.
+Not verifiable on Linux: the screens. The texts and their conditions are tested
+(`swift test --filter "ReconnectMachineTests|HostKeyFingerprintCommandTests|ConfigEditingTests"`).

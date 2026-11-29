@@ -5,6 +5,10 @@
 **+** on the home screen: a name, the host, the port (22 unless you changed it) and your
 user name on that host. Choose how to sign in: with a key (recommended) or a password.
 
+A new host is set up for Zellij: its startup command is `zellij attach -c <id>`, and its key
+bar and gestures send Zellij's keys. For a host without Zellij, see "A plain shell" below
+before you connect.
+
 ## 2. Set up a key
 
 Open the Keys screen (🔑): generate a key on the phone (Ed25519, or P-256 held in the Secure Enclave) or import one in
@@ -46,7 +50,21 @@ default key bar and gestures send Zellij's default key bindings; if you changed 
 the named bindings under `[zellij_actions]` in the config.
 
 For a coding agent, run it in a Zellij pane and use the key bar for the keys a phone
-keyboard lacks (Esc, Ctrl, arrows, Tab). The microphone button dictates a prompt.
+keyboard lacks (Esc, Ctrl, arrows, Tab). The microphone button dictates a prompt, in English
+or German; other languages are not offered yet.
+
+### A plain shell
+
+In the host's settings:
+
+- clear the startup command ("Clear (plain shell)"). With the default command and no Zellij
+  on the host, the session ends at once with "command not found";
+- give it a key bar and gestures without Zellij's keys: the default ones send Zellij's key
+  bindings, which a shell or an editor takes as typed keys. Settings › Key bars › New from
+  preset has "Plain shell", Settings › Gesture maps › New from preset has "Sessions only"; then
+  choose both for the host. The host's settings remind you while this is still to do;
+- over SSH, set scrolling to "Local scrollback". "Mouse wheel" only does something in a
+  program that asks for mouse events (Zellij, Neovim, `less`).
 
 ## 6. Make it yours
 

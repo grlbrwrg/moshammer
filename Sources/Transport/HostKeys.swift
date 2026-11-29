@@ -27,6 +27,20 @@ public struct SSHHostKey: Sendable, Hashable, Codable {
         return "SHA256:" + base64
     }
 
+    /// What to run on the server to see this key's fingerprint, for the usual place of
+    /// OpenSSH's host keys; `nil` for a key type without a usual file name.
+    public var fingerprintCommand: String? {
+        let name: String
+        if self.keyType == "ssh-ed25519" {
+            name = "ed25519"
+        } else if self.keyType.hasPrefix("ecdsa-sha2-") {
+            name = "ecdsa"
+        } else {
+            return nil
+        }
+        return "ssh-keygen -lf /etc/ssh/ssh_host_\(name)_key.pub"
+    }
+
     /// `"<type> <base64>"`.
     public var openSSHString: String {
         self.keyType + " " + self.blob.base64EncodedString()

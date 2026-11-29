@@ -159,6 +159,29 @@ extension Configuration {
         return users
     }
 
+    /// For a host that does not start Zellij: which of its key bar, gestures and scroll
+    /// keys send Zellij's key bindings, and what to choose instead. `nil` when the host
+    /// starts Zellij or sends none of them.
+    ///
+    /// A new host gets the Zellij key bar and gestures. In a plain shell or another program
+    /// their key sequences (Ctrl t, h, Ctrl t …) are typed keys.
+    public func plainShellHint(for profile: Profile) -> String? {
+        guard !profile.startupCommand.lowercased().contains("zellij") else { return nil }
+        func sendsZellij(_ actions: [Action]) -> Bool {
+            actions.flatMap(\.flattened).contains { if case .zellij = $0.kind { true } else { false } }
+        }
+        var users: [String] = []
+        if let bar = keyBar(id: profile.keyBar), sendsZellij(bar.allActions) { users.append("key bar “\(bar.name)”") }
+        if let map = gestureMap(id: profile.gestures), sendsZellij(Array(map.actions.values)) {
+            users.append("gestures “\(map.name)”")
+        }
+        if sendsZellij([profile.scroll.up, profile.scroll.down].compactMap { $0 }) { users.append("scrolling") }
+        guard !users.isEmpty else { return nil }
+        return "This host does not start Zellij, but its \(Self.list(users)) \(users.count == 1 ? "sends" : "send") "
+            + "Zellij's keys, which a shell takes as typed keys. Under Settings, “New from preset” has the key bar "
+            + "“\(Presets.plainShellKeyBar.name)” and the gestures “\(Presets.sessionsOnlyGestureMap.name)” without them."
+    }
+
     /// Why the Zellij action cannot be deleted, or `nil` when nothing uses it.
     public func zellijDeleteBlocker(_ name: String) -> String? {
         let users = zellijActionUsers(name)

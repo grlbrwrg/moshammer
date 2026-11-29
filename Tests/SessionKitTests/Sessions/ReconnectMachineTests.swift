@@ -382,7 +382,7 @@ import Transport
 
     // MARK: Texts
 
-    @Test func chipTexts() {
+    @Test func chipTexts() throws {
         let now = t(10)
         #expect(SessionPhase.idle.chip(now: now) == nil)
         #expect(SessionPhase.connected.chip(now: now) == nil)
@@ -398,6 +398,11 @@ import Transport
         #expect(SessionPhase.ended(exitStatus: 0).chip(now: now)?.text == "Session ended")
         #expect(SessionPhase.ended(exitStatus: 0).retryLabel == "Reopen")
         #expect(SessionPhase.ended(exitStatus: 2).cardMessage?.contains("exit status 2") == true)
+        // The default startup command on a host without Zellij: say what to do about it.
+        let notFound = try #require(SessionPhase.ended(exitStatus: 127).cardMessage)
+        #expect(notFound.contains("was not found on the host"))
+        #expect(notFound.contains("clear the startup command"))
+        #expect(SessionPhase.ended(exitStatus: 126).cardMessage?.contains("could not be run") == true)
         #expect(SessionPhase.needsUser(.hostKeyMismatch).chip(now: now)?.tapRetries == false)
     }
 

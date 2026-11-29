@@ -568,9 +568,18 @@ extension SessionPhase {
         case .needsUser(.failed(let message)):
             message
         case .ended(let status):
-            status == 0
-                ? "The remote program ended."
-                : "The remote program ended with exit status \(status)."
+            switch status {
+            case 0:
+                "The remote program ended."
+            // What a shell answers for a command it cannot find or run. On a host without
+            // Zellij that is the startup command a new host is given.
+            case 127:
+                "The startup command was not found on the host (exit status 127). Install it there, or clear the startup command in the host's settings to get a plain shell."
+            case 126:
+                "The startup command could not be run on the host (exit status 126). Check it in the host's settings, or clear it to get a plain shell."
+            default:
+                "The remote program ended with exit status \(status)."
+            }
         case .remoteEnded(.programEnded):
             "The remote program ended."
         case .remoteEnded(.serverGone):

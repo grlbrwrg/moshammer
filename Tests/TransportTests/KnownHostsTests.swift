@@ -7,6 +7,17 @@ private func key(_ byte: UInt8, type: String = "ssh-ed25519") -> SSHHostKey {
     SSHHostKey(keyType: type, blob: Data(repeating: byte, count: 51))
 }
 
+@Suite struct HostKeyFingerprintCommandTests {
+    /// What the "Unknown host" prompt tells the user to run on the server.
+    @Test func theCommandNamesTheFileOfTheKeyType() {
+        #expect(key(1).fingerprintCommand == "ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub")
+        #expect(key(1, type: "ecdsa-sha2-nistp256").fingerprintCommand == "ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub")
+        #expect(key(1, type: "ecdsa-sha2-nistp384").fingerprintCommand == "ssh-keygen -lf /etc/ssh/ssh_host_ecdsa_key.pub")
+        // A type without a usual file name: no guess.
+        #expect(key(1, type: "ssh-future").fingerprintCommand == nil)
+    }
+}
+
 /// Counts how often the user was asked.
 private actor Prompts {
     private(set) var seen: [HostKeyPrompt] = []

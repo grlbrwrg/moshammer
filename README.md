@@ -14,7 +14,8 @@ and the like) inside Zellij from a phone.
 - **Made for Zellij and coding agents.** A configurable key bar, gestures, scroll modes and
   a terminal menu that send what Zellij and the agent expect; several live sessions with a
   switcher; a Zellij session picker.
-- **Voice input.** Dictate a prompt into the terminal; speech is recognised on the phone.
+- **Voice input.** Dictate a prompt into the terminal, in English or German; speech is
+  recognised on the phone.
 - **Walking mode** (optional, off by default). With the phone in your pocket, what Claude
   Code says in your Zellij panes is read aloud and you answer by voice. It needs Zellij
   0.44 or newer and Claude Code on a Linux host. It is new and still being tried out on

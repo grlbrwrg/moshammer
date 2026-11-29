@@ -26,6 +26,35 @@ import Testing
         #expect(c.validate().filter { $0.severity == .error }.isEmpty)
     }
 
+    // MARK: A plain shell with Zellij's keys
+
+    @Test func aHostWithoutZellijIsToldThatItsKeysAreZellijs() throws {
+        var c = try Self.config()
+        var host = try #require(c.profiles.first { $0.id == "devbox" })
+        // The default: Zellij is started, its keys are right.
+        #expect(c.plainShellHint(for: host) == nil)
+
+        host.startupCommand = ""
+        let hint = try #require(c.plainShellHint(for: host))
+        #expect(hint.contains("key bar “Claude Code + Zellij”"))
+        #expect(hint.contains("gestures “Default”"))
+        #expect(hint.contains("Plain shell"))
+        // Another multiplexer is not Zellij either.
+        host.startupCommand = "tmux new -A -s main"
+        #expect(c.plainShellHint(for: host) != nil)
+
+        // With a key bar and gestures that send none of Zellij's keys there is nothing to say.
+        c.keyBars.append(Presets.plainShellKeyBar)
+        c.gestureMaps.append(Presets.sessionsOnlyGestureMap)
+        host.keyBar = Presets.plainShellKeyBar.id
+        #expect(c.plainShellHint(for: host)?.contains("key bar “Claude Code + Zellij”") == false)
+        host.gestures = Presets.sessionsOnlyGestureMap.id
+        #expect(c.plainShellHint(for: host) == nil)
+        // Scroll keys count too.
+        host.scroll = ScrollSettings(mode: .keys, up: .zellij("scroll_page_up"), down: .zellij("scroll_page_down"))
+        #expect(c.plainShellHint(for: host)?.contains("scrolling") == true)
+    }
+
     @Test func duplicateGetsFreshIDsAndStaysValid() throws {
         var c = try Self.config()
         do { let r = c.duplicate(.keyBar, id: "claude-zellij"); #expect(r == "claude-zellij-copy") }

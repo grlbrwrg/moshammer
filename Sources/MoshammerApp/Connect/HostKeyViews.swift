@@ -25,6 +25,14 @@ struct HostKeyPromptView: View {
                     Text(prompt.key.fingerprintSHA256)
                         .font(.footnote.monospaced())
                         .textSelection(.enabled)
+                    // How to see the same fingerprint on the server: someone new to SSH
+                    // has nothing to compare with otherwise.
+                    if let command = prompt.key.fingerprintCommand {
+                        Text("On the server, this prints it").font(.caption).foregroundStyle(.secondary).padding(.top, 4)
+                        Text(command)
+                            .font(.footnote.monospaced())
+                            .textSelection(.enabled)
+                    }
                 }
                 HStack {
                     Button("Cancel", role: .cancel) { onAnswer(false) }
