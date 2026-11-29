@@ -44,7 +44,10 @@ over keeping the markers.
   (`WalkingPaneWatcher`). The microphone opens then, after the agent's last words are spoken. A
   turn without words is announced as "… finished."
 - **Questions.** Status `waiting` is announced as "… is waiting for you", once per question, and
-  not answered by voice (as in 0023).
+  not answered by voice (as in 0023). Since 2026-11-29 that also holds after the button and
+  for a message with the agent's name: nothing is typed into an agent that is waiting, and
+  the app says "… is waiting for you. Nothing was sent." (docs/security-audit.md, F12: the
+  Enter after a message would take the answer that is marked in the question.)
 - **Skip.** The button during an agent's words drops the rest of that turn and opens the
   microphone for that agent; the end of the turn is then announced.
 - **The hint.** A message sent by voice ends with one sentence that says the reply is read

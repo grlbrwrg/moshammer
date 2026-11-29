@@ -186,6 +186,45 @@ import Testing
         #expect(c.isIdle)
     }
 
+    /// A question on an agent's screen is answered there (ADR 0024). Text typed into it
+    /// with Enter would pick whatever answer is marked (docs/security-audit.md, F12).
+    @Test func nothingIsTypedIntoAnAgentThatAsksAQuestion() {
+        var c = two()
+        _ = c.handle(.pane(agent: "a", .waiting))
+        _ = c.handle(.speechFinished)
+        _ = c.handle(.button)
+        #expect(c.handle(.heard("App, yes go ahead")) == [
+            .cue(.dropped), .speak("App is waiting for you. Nothing was sent.", agent: nil),
+        ])
+        #expect(c.handle(.speechFinished).isEmpty)
+        // The other agent is talked to as before.
+        _ = c.handle(.button)
+        #expect(c.handle(.heard("Backend, run the tests")) == [.send(agent: "b", text: "run the tests" + instruction), .cue(.sent)])
+        // Answered on the phone: the agent works again and takes messages.
+        _ = c.handle(.activity(agent: "a", .working))
+        _ = c.handle(.button)
+        #expect(c.handle(.heard("App, and the linter")) == [.send(agent: "a", text: "and the linter" + instruction), .cue(.sent)])
+    }
+
+    @Test func aQuestionThatComesUpWhileAMessageIsReadBackStopsIt() {
+        var c = two(readBack: true)
+        _ = turn(&c, "b", "Done.")
+        _ = c.handle(.speechFinished)
+        #expect(c.handle(.heard("delete the branch")) == [.speak("To Backend: delete the branch", agent: nil)])
+        _ = c.handle(.speechFinished)
+        _ = c.handle(.pane(agent: "b", .waiting))
+        #expect(c.handle(.heard("")) == [
+            .cue(.dropped), .speak("Backend is waiting for you. Nothing was sent.", agent: nil),
+        ])
+        // With a question already there, the message is not read back first.
+        _ = c.handle(.speechFinished)
+        #expect(c.handle(.speechFinished).isEmpty)
+        _ = c.handle(.button)
+        #expect(c.handle(.heard("Backend, yes")) == [
+            .cue(.dropped), .speak("Backend is waiting for you. Nothing was sent.", agent: nil),
+        ])
+    }
+
     @Test func stopDoesNothingWhileNothingIsSpoken() {
         var c = two(readBack: true)
         #expect(c.handle(.stopWord).isEmpty)

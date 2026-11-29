@@ -1683,6 +1683,12 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     Expected: "backend is waiting for you." is spoken once; the screen shows "Needs
     permission" for it; the microphone does not open. Answer the question on the host or
     in the terminal later.
+22a. 📱 While `backend` still shows its question, press the headphone button and say "yes go
+    ahead" (with two agents: "backend, yes go ahead").
+    Expected: the falling tones, then "backend is waiting for you. Nothing was sent."; the
+    screen shows "Not sent: …"; nothing is typed into the pane and the question is still
+    open. Answer it in the terminal; when `backend` works again, a message by voice is
+    sent as usual.
 23. 📱 Type a message into an agent's pane by hand, with a walk on.
     Expected: its answer is read like any other. An answer that is only a code block, or a
     turn without words: "… finished." about 2 s after it ended.

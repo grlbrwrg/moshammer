@@ -16,6 +16,8 @@ import Foundation
 /// - "repeat", "status" and "skip" are commands, when they are all that was said.
 /// - A message is sent at once; with `readBack` it is repeated first and "cancel" or the
 ///   button drops it.
+/// - Nothing is sent to an agent that asks the user something: that is answered on the
+///   phone.
 public struct WalkingCoordinator: Sendable {
     public struct Agent: Hashable, Sendable {
         /// Stable for the walk; the app maps it to a connection and a pane.
@@ -342,15 +344,30 @@ public struct WalkingCoordinator: Sendable {
                 Utterance(text: "Say the agent's name first: \(names).", agent: nil, invitesReply: false), at: 0)
             return [.cue(.dropped)] + self.speakNextIfIdle()
         }
-        if self.configuration.readBack, let agent = self.agent(target) {
+        if self.configuration.readBack, let agent = self.agent(target), !self.asksAQuestion(target) {
             self.phase = .readingBack(agent: target, text: message)
             return [.speak("To \(agent.name): \(message)", agent: nil)]
         }
         return self.deliver(message, to: target)
     }
 
+    private func asksAQuestion(_ agent: String) -> Bool {
+        self.activities[agent] == .askingPermission
+    }
+
+    /// Nothing is typed into an agent that asks the user something (ADR 0024: a question
+    /// is answered on the phone, not by voice). The message would go into the question
+    /// with Enter after it, and Enter there takes the answer that happens to be marked.
+    /// The status is read once a second on the host, so a question that came up within
+    /// the last second is not known here yet.
     private mutating func deliver(_ message: String, to agent: String) -> [Output] {
         self.lastAddressed = agent
+        if self.asksAQuestion(agent), let name = self.agent(agent)?.name {
+            self.lastSpeaker = nil
+            self.queue.insert(
+                Utterance(text: "\(name) is waiting for you. Nothing was sent.", agent: nil, invitesReply: false), at: 0)
+            return [.cue(.dropped)] + self.speakNextIfIdle()
+        }
         return [.send(agent: agent, text: WalkingMessage.outgoing(message)), .cue(.sent)] + self.speakNextIfIdle()
     }
 
