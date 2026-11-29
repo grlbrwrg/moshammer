@@ -272,4 +272,35 @@ struct WalkingInteropTests {
         _ = try? await shell("zellij kill-session \(name); zellij delete-session \(name)")
         await host.close()
     }
+
+    /// A host that prints faster than the phone reads must wait, not fill the phone's
+    /// memory (docs/security-audit.md, F11): the command blocks in its write.
+    @Test func aStreamThatIsNotReadHoldsTheCommandBack() async throws {
+        let knownHosts = FileManager.default.temporaryDirectory
+            .appending(path: "moshammer-walk-\(UUID().uuidString)").appending(path: "known_hosts.json")
+        defer { try? FileManager.default.removeItem(at: knownHosts.deletingLastPathComponent()) }
+        let host = SSHWalkingHost { try await SSHConnection.connect(Probe.connection, hostKeyVerifier: Probe.verifier(knownHosts)) }
+        let marker = "/tmp/moshammer-held-\(UInt32.random(in: 0..<UInt32.max))"
+        let total = 48 * 1024 * 1024
+        do {
+            var chunks = host.stream(SSHStartupCommand("head -c \(total) /dev/zero; : > \(marker)").execString)
+                .makeAsyncIterator()
+            var received = try #require(try await chunks.next()).count
+
+            // Nobody reads: all that can be on its way is a buffer and a window.
+            try await Task.sleep(for: .seconds(4))
+            let early = try await host.run(SSHStartupCommand("test -e \(marker); echo $?").execString)
+            #expect(early.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines) == "1")
+
+            while let chunk = try await chunks.next() { received += chunk.count }
+            #expect(received == total)
+            let late = try await host.run(SSHStartupCommand("test -e \(marker); echo $?; rm -f \(marker)").execString)
+            #expect(late.stdoutText.trimmingCharacters(in: .whitespacesAndNewlines) == "0")
+        } catch {
+            _ = try? await host.run(SSHStartupCommand("rm -f \(marker)").execString)
+            await host.close()
+            throw error
+        }
+        await host.close()
+    }
 }

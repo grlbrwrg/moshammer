@@ -31,24 +31,54 @@ public actor SSHWalkingHost: WalkingHost {
         }
     }
 
+    /// Each chunk is fetched when the consumer asks for it, so the back-pressure of
+    /// `SSHExecStream` reaches the host: a command that prints faster than the consumer
+    /// reads blocks in its write. (A task that copied the chunks into a stream of its own
+    /// would take them as fast as they come and keep them without limit.)
     public nonisolated func stream(_ command: String) -> AsyncThrowingStream<Data, any Error> {
-        AsyncThrowingStream { continuation in
-            let task = Task {
-                do {
-                    let connection = try await self.current()
-                    let stream = connection.execStream(command)
-                    do {
-                        for try await chunk in stream { continuation.yield(chunk) }
-                        continuation.finish()
-                    } catch {
-                        await self.drop(connection, after: error)
-                        continuation.finish(throwing: error)
-                    }
-                } catch {
-                    continuation.finish(throwing: error)
+        let pull = Pull(host: self, command: command)
+        return AsyncThrowingStream(unfolding: { try await pull.next() })
+    }
+
+    /// One streamed command: the channel is opened by the first `next()`. For one consumer.
+    /// Cancelling the consumer's task, or dropping the stream, closes the channel
+    /// (`SSHExecStream`).
+    private actor Pull {
+        private let host: SSHWalkingHost
+        private let command: String
+        private var open: (connection: SSHConnection, stream: SSHExecStream)?
+        private var over = false
+
+        init(host: SSHWalkingHost, command: String) {
+            self.host = host
+            self.command = command
+        }
+
+        func next() async throws -> Data? {
+            if self.over { return nil }
+            do {
+                let open = try await self.opened()
+                var chunks = open.stream.makeAsyncIterator()
+                if let chunk = try await chunks.next() { return chunk }
+                self.over = true
+                self.open = nil
+                return nil
+            } catch {
+                self.over = true
+                if let open = self.open {
+                    self.open = nil
+                    await self.host.drop(open.connection, after: error)
                 }
+                throw error
             }
-            continuation.onTermination = { _ in task.cancel() }
+        }
+
+        private func opened() async throws -> (connection: SSHConnection, stream: SSHExecStream) {
+            if let open = self.open { return open }
+            let connection = try await self.host.current()
+            let open = (connection, connection.execStream(self.command))
+            self.open = open
+            return open
         }
     }
 
@@ -63,7 +93,7 @@ public actor SSHWalkingHost: WalkingHost {
         }
     }
 
-    private func current() async throws -> SSHConnection {
+    fileprivate func current() async throws -> SSHConnection {
         if self.closed { throw TransportError.notConnected }
         if let connection = self.connection { return connection }
         if let connecting = self.connecting { return try await connecting.value }
@@ -86,7 +116,7 @@ public actor SSHWalkingHost: WalkingHost {
 
     /// After a failure that is the connection's, not the command's, the next call connects
     /// anew.
-    private func drop(_ connection: SSHConnection, after error: any Error) async {
+    fileprivate func drop(_ connection: SSHConnection, after error: any Error) async {
         guard let error = error as? TransportError else { return }
         switch error {
         case .timeout(.command), .channelRequestRefused:
