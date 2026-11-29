@@ -140,7 +140,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] Zellij session picker: run `zellij list-sessions -n` over an exec channel, attach to choice or create new
 - [x] Lifecycle: on background, persist what's needed; on foreground, reconnect SSH sessions and re-run startup command (re-attaches Zellij); clear connection-state UI
 - [x] Network change handling (Wi-Fi ↔ cellular)
-- [~] 📱 Three live sessions, background the app for 10 minutes, return, all usable within seconds
+- [x] 📱 Three live sessions, background the app for 10 minutes, return, all usable within seconds
 
 **Done when:** switching and recovering sessions is reliable.
 
@@ -154,39 +154,39 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] Roaming: keep sending from new address after network change
 - [x] Resume: persist key, port, sequence numbers and last state; resume after app suspension or kill while server session lives
 - [x] Interop tests on Linux against mosh-server in docker (connect, type, resize, packet loss via `tc netem`, roaming via address change)
-- [~] 📱 Mosh over cellular and via Tailscale; switch networks mid-session; kill and relaunch app
+- [x] 📱 Mosh over cellular and via Tailscale; switch networks mid-session; kill and relaunch app
 - [x] Receiver keeps its own copies of recent host screens and uses every frame the server sends, like the stock client (ADR 0019; before: every second frame of continuous output was dropped on links slower than a LAN). Foundation for predictive echo, which stays out of scope
-- [~] 📱 Continuous output over cellular/Tailscale is smooth, bell and clipboard arrive once (MANUAL_TESTS "Mosh — continuous output")
+- [x] 📱 Continuous output over cellular/Tailscale is smooth, bell and clipboard arrive once (MANUAL_TESTS "Mosh — continuous output")
 - [x] Predictive local echo (ADR 0020, own design after the USENIX paper): typed characters, backspace and cursor left/right are shown at once on a slow link and taken back if the server disagrees; epochs keep passwords and command modes off the screen; `prediction = adaptive | always | never` in `[profiles.mosh]` per host, applied to open sessions
-- [~] 📱 Typing over cellular/Tailscale feels immediate, nothing is shown at a password prompt, no wrong cells stay (MANUAL_TESTS "Mosh — predictive local echo")
+- [x] 📱 Typing over cellular/Tailscale feels immediate, nothing is shown at a password prompt, no wrong cells stay (MANUAL_TESTS "Mosh — predictive local echo")
 
 **Done when:** Mosh sessions survive network switches and app restarts.
 
 ### M7 — Clipboard
 - [x] OSC 52 set-clipboard → iOS pasteboard; per-profile setting: allow / ask / deny; never honor OSC 52 read requests
 - [x] Paste action with bracketed paste when the remote app enabled it; confirm multi-line pastes (configurable)
-- [~] 📱 Copy from Zellij copy mode / Neovim into iOS, paste back
-- [~] 📱 Select text in the terminal and copy it: long-press a word, drag or use the two handles, Copy from the edit menu (ADR 0016; in code and tested where pure, device-unverified: MANUAL_TESTS "Text selection and copy")
+- [x] 📱 Copy from Zellij copy mode / Neovim into iOS, paste back
+- [x] 📱 Select text in the terminal and copy it: long-press a word, drag or use the two handles, Copy from the edit menu (ADR 0016; in code and tested where pure, device-unverified: MANUAL_TESTS "Text selection and copy")
 
 ### M8 — Voice input
 - [x] SpeechAnalyzer on-device transcription, push-to-talk from key bar (tap to start, tap again or Done to stop; ADR 0012)
 - [x] Language toggle DE/EN on the key bar, remembered per profile
 - [x] Modes: review in an editable sheet before sending, or auto-send (with or without ⏎) (review is an editable field in the voice panel; ADR 0012)
 - [x] Microphone and speech usage strings in `xtool.yml`; graceful handling of denied permissions and missing language assets (strings in `Support/Info.plist`, referenced by `xtool.yml`)
-- [~] 📱 Dictate a Claude Code prompt in German and in English (`docs/MANUAL_TESTS.md` M8, steps 15–16)
+- [x] 📱 Dictate a Claude Code prompt in German and in English (`docs/MANUAL_TESTS.md` M8, steps 15–16)
 
 ### M9 — Config, settings UI, appearance
 - [~] Settings UI for profiles, key bars, gesture maps, scroll maps, themes, all writing back to TOML
-- [~] 📱 Open sessions follow the config: a saved or hand-edited key bar, gesture map, scroll setting, theme, voice or clipboard setting applies to running sessions without reconnecting (ADR 0013, change of 2026-11-11; MANUAL_TESTS "Live config refresh")
-- [~] 📱 Configurable terminal menu: `[[menus]]` (built-in items, entries of your own with the action model, submenus), per-host `menu`, the ⋯ button's position / opacity / style, `open_menu` for a hidden button, Settings › Menus with an editor and live preview, live refresh (ADR 0018; MANUAL_TESTS "Terminal menu")
+- [x] 📱 Open sessions follow the config: a saved or hand-edited key bar, gesture map, scroll setting, theme, voice or clipboard setting applies to running sessions without reconnecting (ADR 0013, change of 2026-11-11; MANUAL_TESTS "Live config refresh")
+- [x] 📱 Configurable terminal menu: `[[menus]]` (built-in items, entries of your own with the action model, submenus), per-host `menu`, the ⋯ button's position / opacity / style, `open_menu` for a hidden button, Settings › Menus with an editor and live preview, live refresh (ADR 0018; MANUAL_TESTS "Terminal menu")
 - [x] Schema version field + migrations; unknown keys preserved
 - [~] Import/export a config (or a single key bar / theme) via share sheet and file picker
 - [~] Bundle 2–3 OFL-licensed monospace fonts with Nerd Font glyphs; font size via pinch and settings
 - [~] Palettes: a few presets + custom 16 colors, foreground, background, cursor
 - [x] Validation with readable errors for hand-edited TOML
-- [~] 📱 Config backup in the Keychain: survives deleting the app; restore prompt on the first launch without a config (ADR 0017; MANUAL_TESTS "Config backup and host sync")
-- [~] 📱 Optional config sync with a file on a host: push, Check now (the app validates the host's file), review and Apply, conflict choices, pending push (ADR 0017)
-- [~] 📱 Agent instructions for editing the config on a host: self-contained text with the schema reference, copied from Settings › Config sync (`docs/config-agent-guide.md`, generated)
+- [x] 📱 Config backup in the Keychain: survives deleting the app; restore prompt on the first launch without a config (ADR 0017; MANUAL_TESTS "Config backup and host sync")
+- [x] 📱 Optional config sync with a file on a host: push, Check now (the app validates the host's file), review and Apply, conflict choices, pending push (ADR 0017)
+- [x] 📱 Agent instructions for editing the config on a host: self-contained text with the schema reference, copied from Settings › Config sync (`docs/config-agent-guide.md`, generated)
 
 ### M10 — Hardening for wider release
 - [x] Logging audit: no keys, passwords, or terminal content in logs (`docs/security-audit.md`; syslog spot check on device: MANUAL_TESTS M10)
