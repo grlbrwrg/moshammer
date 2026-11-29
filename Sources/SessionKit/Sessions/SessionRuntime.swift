@@ -240,16 +240,21 @@ public final class SessionRuntime: Sendable {
     private let now: @Sendable () -> ContinuousClock.Instant
     private let scheduler: ReconnectScheduler?
     private let inputGrace: Duration
+    private let inputMaxAge: Duration
     private let state: Mutex<State>
 
     /// - Parameter scheduler: shared by the app's sessions; spreads their reconnects (see
     ///   `ReconnectScheduler`). `nil`: every attempt starts at once.
     /// - Parameter inputGrace: how long after a wake-up typed keys count as typed for the
     ///   screen shown (tests widen it; the pump measures it in real time).
+    /// - Parameter inputMaxAge: how old those keys may be when the replacement connection
+    ///   is there (`heldInputMaxAge`; also measured in real time, so tests that are not
+    ///   about this limit widen it: a loaded machine takes seconds over a hand-over).
     public init(
         policy: ReconnectPolicy = ReconnectPolicy(), resumesRemoteSession: Bool, restored: Bool = false,
         size: TerminalSize = TerminalSize(cols: 80, rows: 24), factory: SessionConnectionFactory,
         events: Events = Events(), scheduler: ReconnectScheduler? = nil, inputGrace: Duration = SessionWake.grace,
+        inputMaxAge: Duration = SessionRuntime.heldInputMaxAge,
         now: @escaping @Sendable () -> ContinuousClock.Instant = { ContinuousClock.now }
     ) {
         self.factory = factory
@@ -257,6 +262,7 @@ public final class SessionRuntime: Sendable {
         self.now = now
         self.scheduler = scheduler
         self.inputGrace = inputGrace
+        self.inputMaxAge = inputMaxAge
         state = Mutex(
             State(
                 machine: ReconnectMachine(
@@ -1054,17 +1060,18 @@ public final class SessionRuntime: Sendable {
     private func handOverHeld(from old: TerminalSessionPump, to new: TerminalSessionPump) {
         guard let held = old.takeHeldInput() else { return }
         let resumes = state.withLock { $0.machine.resumesRemoteSession }
-        guard Self.mayReplay(held, resumesRemoteSession: resumes, now: .now) else { return }
+        guard Self.mayReplay(held, resumesRemoteSession: resumes, now: .now, maxAge: inputMaxAge) else { return }
         new.sendInput(held.bytes)
     }
 
     /// Whether keys held during a wake-up may go to the replacement connection.
     static func mayReplay(
-        _ held: TerminalSessionPump.HeldInput, resumesRemoteSession: Bool, now: ContinuousClock.Instant
+        _ held: TerminalSessionPump.HeldInput, resumesRemoteSession: Bool, now: ContinuousClock.Instant,
+        maxAge: Duration = heldInputMaxAge
     ) -> Bool {
         guard resumesRemoteSession, !held.isIncomplete, !held.bytes.isEmpty,
             held.bytes.count <= heldInputMaxBytes, let first = held.firstTypedAt
         else { return false }
-        return now - first <= heldInputMaxAge
+        return now - first <= maxAge
     }
 }

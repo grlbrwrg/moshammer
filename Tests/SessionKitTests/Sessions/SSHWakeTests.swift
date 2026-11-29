@@ -199,11 +199,12 @@ import Transport
     /// A runtime whose first connection is up and shows its screen.
     static func connected(
         _ script: Script, resumes: Bool = true, policy: ReconnectPolicy = quick, clock: Clock = Clock(),
-        scheduler: ReconnectScheduler? = nil, inputGrace: Duration = SessionWake.grace
+        scheduler: ReconnectScheduler? = nil, inputGrace: Duration = SessionWake.grace,
+        inputMaxAge: Duration = SessionRuntime.heldInputMaxAge
     ) async throws -> SessionRuntime {
         let runtime = SessionRuntime(
             policy: policy, resumesRemoteSession: resumes, factory: script.factory, scheduler: scheduler,
-            inputGrace: inputGrace,
+            inputGrace: inputGrace, inputMaxAge: inputMaxAge,
             now: { clock.now() })
         runtime.start()
         try await eventually { runtime.phase == .connected && runtime.snapshot.liveIsCurrent }
@@ -647,15 +648,23 @@ import Transport
 
     /// Wakes a session whose connection is dead, types `typed` after `typeAfter`, lets the
     /// new connection connect after `connectAfter`; returns what the new connection got.
+    ///
+    /// - Parameter awaiting: how many bytes the new connection is expected to get. They are
+    ///   written by the pump's own task, so the test waits for them; a fixed pause is only
+    ///   right where nothing is expected.
     func replay(
         resumes: Bool, typed: [UInt8], typeAfter: Duration = .zero,
-        connectAfter: Duration = .milliseconds(100), grace: Duration = .seconds(1)
+        connectAfter: Duration = .milliseconds(100), grace: Duration = .seconds(60), awaiting: Int = 0
     ) async throws -> [UInt8] {
         let old = StagedTransport()
         let new = StagedTransport(holdPrepare: true)
         let script = Script([old, new])
-        // A grace wider than the app's: on a loaded machine this test itself is slow to type.
-        let runtime = try await Self.connected(script, resumes: resumes, inputGrace: grace)
+        // Both limits are measured in real time and are far wider here than in the app. On a
+        // two-core machine, with the whole suite starting at once, this test has taken over
+        // three seconds from the wake-up to the hand-over: longer than the grace it types
+        // in and than the age its keys may have (2 s, `replayRules` tests that limit).
+        let runtime = try await Self.connected(
+            script, resumes: resumes, inputGrace: grace, inputMaxAge: .seconds(120))
         let pump = try #require(runtime.snapshot.live?.pump)
         runtime.backgrounded()
         runtime.foregrounded(pausedFor: .seconds(60))
@@ -666,15 +675,19 @@ import Transport
         try await eventually { new.snapshot.prepareCalls == 1 }
         try await Task.sleep(for: connectAfter)
         new.finishPrepare()
-        try await eventually(timeout: .seconds(5)) { runtime.snapshot.liveIsCurrent && runtime.phase == .connected }
-        try await Task.sleep(for: .milliseconds(50))
+        try await eventually { runtime.snapshot.liveIsCurrent && runtime.phase == .connected }
+        if awaiting > 0 {
+            try await eventually { new.snapshot.written.count >= awaiting }
+        } else {
+            try await Task.sleep(for: .milliseconds(50))
+        }
         #expect(old.snapshot.written.isEmpty, "nothing went into the dead connection")
         runtime.close()
         return new.snapshot.written
     }
 
     @Test func keysTypedWithinTheGraceGoToTheReplacement() async throws {
-        #expect(try await replay(resumes: true, typed: Array("ls".utf8)) == Array("ls".utf8))
+        #expect(try await replay(resumes: true, typed: Array("ls".utf8), awaiting: 2) == Array("ls".utf8))
     }
 
     @Test func aFreshPlainShellNeverGetsThem() async throws {
