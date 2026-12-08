@@ -193,7 +193,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] No analytics; local crash logs only (network inventory, licences and notices, export-compliance key: `docs/security-audit.md`)
 - [~] 📱 Basic accessibility (Dynamic Type for non-terminal UI, VoiceOver labels on the key bar): in code and tested where pure; needs the VoiceOver and text-size pass of MANUAL_TESTS M10
 - [~] App icon as loose PNGs (xtool has no asset catalogs)
-- [ ] Paid developer account, TestFlight build (via macOS CI)
+- [~] Paid developer account, TestFlight build (via macOS CI): the account is active since 2026-12-08; the signed build and its upload are open (issue #21)
 
 ---
 
