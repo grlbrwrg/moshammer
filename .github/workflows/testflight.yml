@@ -1,0 +1,113 @@
+name: TestFlight
+
+# Builds the app with Xcode and, when asked, signs it and uploads it to App Store
+# Connect (ADR 0028, docs/release.md). Started by hand only.
+#
+# Two jobs, so that the build never sees a secret:
+#   build   unsigned archive; runs from any branch
+#   upload  signs and uploads; uses the `app-store` environment, which holds the
+#           App Store Connect API key and only accepts the protected branch
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Sign the build and upload it to App Store Connect
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  # xtool for macOS, pinned. To update: change both, the hash is the release asset's
+  # SHA-256 (https://github.com/xtool-org/xtool/releases).
+  XTOOL_VERSION: "1.24.0"
+  XTOOL_SHA256: a56e98d69dea02a97a17e609f0ae8771c57ffaab23f1d62513fd9ada222026b3
+
+jobs:
+  build:
+    name: Build (Xcode, unsigned archive)
+    # Xcode 27.1 is this image's default: the SDK that xtool builds against on Linux.
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Xcode and Swift versions
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install xtool ${{ env.XTOOL_VERSION }}
+        run: |
+          cd "$RUNNER_TEMP"
+          curl --fail --silent --show-error --location --proto '=https' --tlsv1.2 \
+            --output xtool.app.zip \
+            "https://github.com/xtool-org/xtool/releases/download/${XTOOL_VERSION}/xtool.app.zip"
+          echo "${XTOOL_SHA256}  xtool.app.zip" | shasum -a 256 -c -
+          unzip -q xtool.app.zip
+          # The command-line tool inside the app bundle.
+          BIN="$(find "$RUNNER_TEMP/xtool.app" -type f -name xtool -perm +111 | head -n 1)"
+          if [ -z "$BIN" ]; then
+            echo "::error::no xtool executable in xtool.app"
+            find "$RUNNER_TEMP/xtool.app" -maxdepth 4
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/bin"
+          ln -s "$BIN" "$RUNNER_TEMP/bin/xtool"
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+          "$RUNNER_TEMP/bin/xtool" --version
+
+      - name: Archive
+        run: Scripts/store-build.sh archive "${{ github.run_number }}"
+
+      - name: Pack the archive
+        # tar keeps the symbolic links and permissions that an artifact upload drops.
+        run: tar -C .build/store -czf "$RUNNER_TEMP/Moshammer.xcarchive.tar.gz" Moshammer.xcarchive
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: xcarchive
+          path: ${{ runner.temp }}/Moshammer.xcarchive.tar.gz
+          retention-days: 3
+          if-no-files-found: error
+
+  upload:
+    name: Sign and upload to App Store Connect
+    needs: build
+    if: inputs.upload
+    runs-on: xcode-27
+    timeout-minutes: 30
+    environment: app-store
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: xcarchive
+          path: ${{ runner.temp }}
+
+      - name: Unpack the archive
+        run: |
+          mkdir -p .build/store
+          tar -C .build/store -xzf "$RUNNER_TEMP/Moshammer.xcarchive.tar.gz"
+
+      - name: Sign and upload
+        env:
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: |
+          umask 077
+          export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey_${ASC_KEY_ID}.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
+          Scripts/store-build.sh upload
+
+      - name: Remove the key file
+        if: always()
+        run: rm -f "$RUNNER_TEMP"/AuthKey_*.p8
