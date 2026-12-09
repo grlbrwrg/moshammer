@@ -30,7 +30,7 @@ redacted before this pass. Fixed in this pass:
 | F7 | Low | Licence texts missing from the tree: uucode's `LICENSE_unicode` and `LICENSE_Bjoern_Hoehrmann` (its release archive leaves them out), BoringSSL's and fiat-crypto's (swift-crypto vendors the code without them). No notices shipped in the app. | Texts added from the pinned revisions with SHA-256 (`Scripts/fetch-ghostty-vt.sh`, `Support/Licenses/`); `Scripts/make-notices.sh` → `Support/ThirdPartyNotices.txt`, bundled, shown under Settings › About › Licenses. |
 | F8 | Low | Accessibility: key bar keys were announced by their glyphs; the terminal was invisible to VoiceOver; prompts over the terminal were not modal; toasts were silent; white on system blue (locked key, "↓ n lines") was about 3.7:1; red and orange text in light mode about 3.6:1 and 2.2:1. | Section 6. |
 | F9 | Info | The password prompt said "used for this terminal screen only", but a typed password is kept in memory until the app ends. | Text corrected (`PasswordPromptView.swift`). |
-| F10 | Info | No privacy manifest; no export-compliance key; the local network string named SSH only. | `Support/PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption`, `Support/Info.plist`. Sections 5 and 7. |
+| F10 | Info | No privacy manifest; no export-compliance key; the local network string named SSH only. | `Support/PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption` (left out again on 2026-12-09, section 7), `Support/Info.plist`. Sections 5 and 7. |
 
 Left as they are, with reasons: section 8. Decisions for the maintainer: section 9.
 
@@ -202,7 +202,8 @@ Done in code, to be confirmed with VoiceOver on a device (PLAN item stays `[~]`)
 
 ## 7. Export compliance
 
-`ITSAppUsesNonExemptEncryption` is set to **true** in `Support/Info.plist`.
+`Support/Info.plist` carries **no** `ITSAppUsesNonExemptEncryption` key (since 2026-12-09;
+before that it was `true`).
 
 Facts: the app encrypts network traffic with standard, published algorithms (SSH as swift-nio-ssh
 implements it: ECDH over Curve25519 and the NIST curves, Ed25519 and ECDSA signatures,
@@ -210,16 +211,29 @@ AES-128/256-GCM; Mosh: AES-128-OCB3; key files: bcrypt-pbkdf, AES-256-CTR/GCM). 
 Apple's: swift-crypto bundles BoringSSL, and AES-OCB3, bcrypt and Blowfish are our own code.
 The app's purpose is remote terminal access.
 
-What the key does: `true` makes App Store Connect ask the export-compliance questions (or for
-documents) before a build can be distributed, also through TestFlight. `false` would declare
-that the app uses no encryption or only exempt encryption, and skip the questions.
+What the key does, by Apple's documentation and by what the first upload showed:
 
-What must be decided, by the maintainer, at the first TestFlight upload: whether an exemption applies
-(apps using only standard algorithms are often treated as exempt from providing
-documentation, sometimes with a yearly self-classification report to the US BIS; France has
-its own declaration for apps distributed there). This document does not draw that
-conclusion. If the answer is "exempt", set the key to `false` so uploads stop asking; until
-then `true` keeps a build from shipping on an unexamined claim.
+- **No key:** App Store Connect asks the export-compliance questions for every uploaded
+  build; the build cannot be tested or released before they are answered.
+- **`false`:** declares that the app uses no encryption or only encryption exempt from
+  the documentation requirements; no questions.
+- **`true`:** declares non-exempt encryption and goes with
+  `ITSEncryptionExportComplianceCode`, a code Apple issues after reviewing documents
+  uploaded in App Store Connect. `true` without the code was refused at upload
+  ("Invalid Export Compliance Code", 2026-12-09); the earlier assumption here, that `true`
+  alone makes App Store Connect ask, was wrong.
+
+So the key is left out: every build waits for the maintainer's answers, and nothing ships
+on an unexamined claim.
+
+What must be decided, by the maintainer, in App Store Connect: which answer applies. Apple's help
+page "Export compliance documentation for encryption" lists, for an app that "uses an
+industry standard algorithm, not provided within the Apple operating system", a French
+encryption declaration, required only when the app is distributed on the App Store in
+France; Apple's developer documentation adds that exempt use may instead call for a
+year-end self-classification report to the US BIS. Check both against the current pages
+and rules. This document does not draw the conclusion. Once it is settled, put it into
+`Support/Info.plist` (`false`, or `true` with the code) so uploads stop asking.
 
 ## 8. Left as it is
 
@@ -278,7 +292,7 @@ committed file is current. Run it after every dependency update.
    licence (keep the notice, which the notices file now does). Open since M0
    (`docs/ghostty-vt.md`); flagged, not decided.
 2. **Export compliance** (section 7): the answer at the first TestFlight upload, and with it
-   the final value of `ITSAppUsesNonExemptEncryption`.
+   the final value of `ITSAppUsesNonExemptEncryption` (the key is left out until then).
 3. **Pasteboard default** (section 4): Universal Clipboard stays on for OSC 52 copies. Say so
    if copies from a server should stay on the phone (`.localOnly`) or expire.
 4. **Password pruning** (F4, section 8): saves made by the app prune, hand edits do not.

@@ -42,7 +42,11 @@ Considered:
 - **The archive is built unsigned; signing happens at upload.** `xcodebuild
   -exportArchive` signs with Xcode's automatic signing, authenticated by an App Store
   Connect API key, and uploads. No certificate or profile is kept in the repository or in
-  CI secrets; the key is the only secret.
+  CI secrets; the key is the only secret. The key needs the Admin role: Apple lets no
+  lower role use the cloud-managed distribution certificate. The alternative, an own
+  certificate and profile in the secrets with a lower-role key, was weighed and not
+  taken (more to keep, and to renew every year); the maintainer chose the Admin key,
+  used by CI only.
 - **Two jobs.** `build` sees no secret and runs from any branch. `upload` runs only when
   asked, in the `app-store` environment, which holds the key and accepts only the
   protected branch.

@@ -31,6 +31,9 @@ change how the app behaves or is built.
 - **`ITSAppUsesNonExemptEncryption = true`**, the conservative value: App Store Connect asks
   for the export-compliance answers. Whether an exemption applies is the maintainer's call at the
   first upload; no legal conclusion is drawn in the repository.
+  (Changed on 2026-12-09: `true` without a compliance code is refused at upload. The key
+  is now left out, which is what makes App Store Connect ask; `docs/security-audit.md`,
+  section 7.)
 - **Content-carrying values are redacted in descriptions and mirrors** (clipboard payloads,
   transcripts), like key material already was, although nothing logs: the rule is then
   enforced by the types and by `RedactionTests`, not by review.

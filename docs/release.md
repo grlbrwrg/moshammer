@@ -29,9 +29,9 @@ under TestFlight.
 - **Build number:** the workflow's run number; every upload gets a higher one.
 - **Version:** `CFBundleShortVersionString` in `Support/Info.plist`. Raise it there for a
   new version; App Store Connect refuses an upload for a version that is already on sale.
-- **Export compliance:** `ITSAppUsesNonExemptEncryption` is `true`, so App Store Connect
-  asks for the encryption answers before a build can be tested
-  (`docs/security-audit.md`, section 7).
+- **Export compliance:** `Support/Info.plist` has no `ITSAppUsesNonExemptEncryption` key,
+  so App Store Connect asks the encryption questions for every uploaded build, and the
+  build cannot be tested before they are answered (`docs/security-audit.md`, section 7).
 
 ## What must exist first
 
@@ -39,7 +39,10 @@ In App Store Connect and the developer account (once):
 
 1. The bundle ID `com.grlbrwrg.moshammer` under Identifiers.
 2. An app record with that bundle ID.
-3. An App Store Connect API key (a team key).
+3. An App Store Connect API key (a team key) with the **Admin** role. A key with a lower
+   role can upload but not sign: Apple refuses it the cloud-managed distribution
+   certificate ("Cloud signing permission error"). Use it for CI only; xtool on a
+   development machine gets by with an App Manager key of its own.
 
 In the repository's `app-store` environment (Settings › Environments), which accepts
 only protected branches:
