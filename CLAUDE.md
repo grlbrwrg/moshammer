@@ -14,6 +14,7 @@ Moshammer: native iPhone SSH + Mosh terminal for driving coding agents inside Ze
 - Test packages: `swift test`
 - Test server: `docker compose -f docker/compose.yml up -d`
 - Build + install app on device: `xtool dev` (only when the maintainer asks or a 📱 task is ready)
+- Store build (TestFlight): the manual `TestFlight` workflow on the macOS runner; see `docs/release.md` (uploads only when the maintainer asks)
 
 ## Architecture rules
 - Only `Sources/MoshammerApp` may import UIKit, SwiftUI, Speech, CoreText, or Security; wrap its sources in `#if canImport(UIKit)`.
