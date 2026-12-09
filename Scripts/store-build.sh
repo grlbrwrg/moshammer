@@ -169,6 +169,8 @@ check_archive() {
   local executable
   executable="$(plist "Print :CFBundleExecutable" "${info}")"
   [[ "$(lipo -archs "${app}/${executable}")" == "arm64" ]] || die "the executable is not arm64 only"
+  log "symbols in the archive:"
+  ls "${ARCHIVE}/dSYMs"
   log "archive is ready: ${ARCHIVE}"
 }
 

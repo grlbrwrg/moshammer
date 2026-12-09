@@ -50,17 +50,16 @@ jobs:
             "https://github.com/xtool-org/xtool/releases/download/${XTOOL_VERSION}/xtool.app.zip"
           echo "${XTOOL_SHA256}  xtool.app.zip" | shasum -a 256 -c -
           unzip -q xtool.app.zip
-          # The command-line tool inside the app bundle.
-          BIN="$(find "$RUNNER_TEMP/xtool.app" -type f -name xtool -perm +111 | head -n 1)"
-          if [ -z "$BIN" ]; then
-            echo "::error::no xtool executable in xtool.app"
+          # The command-line tool inside the app bundle (where xtool's Homebrew cask
+          # takes it from). The bundle's main executable is the windowed app.
+          BIN="$RUNNER_TEMP/xtool.app/Contents/Resources/bin/xtool"
+          if [ ! -x "$BIN" ]; then
+            echo "::error::no xtool command-line tool at Contents/Resources/bin/xtool"
             find "$RUNNER_TEMP/xtool.app" -maxdepth 4
             exit 1
           fi
-          mkdir -p "$RUNNER_TEMP/bin"
-          ln -s "$BIN" "$RUNNER_TEMP/bin/xtool"
-          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-          "$RUNNER_TEMP/bin/xtool" --version
+          dirname "$BIN" >> "$GITHUB_PATH"
+          "$BIN" --version
 
       - name: Archive
         run: Scripts/store-build.sh archive "${{ github.run_number }}"

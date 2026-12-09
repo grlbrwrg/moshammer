@@ -79,7 +79,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 ### M0 — Skeleton and toolchain
 - [x] SwiftPM layout as above; app target builds and installs with `xtool dev`
 - [x] Linux CI: `swift build` + `swift test` for all non-UI packages
-- [~] Optional macOS CI job that builds the app target with Xcode
+- [x] Optional macOS CI job that builds the app target with Xcode (since 2026-12-09 the `build` job of the TestFlight workflow, ADR 0028)
 - [x] `docker/` test server: OpenSSH, mosh-server 1.4, zellij; test user with a fixed authorized key; `docker compose up` documented
 - [x] Pick TOML library (decode + encode, Linux + iOS) → ADR
 - [x] 📱 Hello-world app runs on iPhone
