@@ -29,9 +29,12 @@ under TestFlight.
 - **Build number:** the workflow's run number; every upload gets a higher one.
 - **Version:** `CFBundleShortVersionString` in `Support/Info.plist`. Raise it there for a
   new version; App Store Connect refuses an upload for a version that is already on sale.
-- **Export compliance:** `Support/Info.plist` has no `ITSAppUsesNonExemptEncryption` key,
-  so App Store Connect asks the encryption questions for every uploaded build, and the
-  build cannot be tested before they are answered (`docs/security-audit.md`, section 7).
+- **Export compliance:** `Support/Info.plist` sets `ITSAppUsesNonExemptEncryption` to
+  `false` (the maintainer's declaration; `docs/security-audit.md`, section 7), so App
+  Store Connect does not ask the encryption questions for an uploaded build.
+- **Testers:** an internal TestFlight group with automatic distribution gets every build
+  once it is processed. A tester has to be invited once; a build shows in the TestFlight
+  app only after that.
 
 ## What must exist first
 

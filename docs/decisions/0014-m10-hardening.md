@@ -34,6 +34,8 @@ change how the app behaves or is built.
   (Changed on 2026-12-09: `true` without a compliance code is refused at upload. The key
   is now left out, which is what makes App Store Connect ask; `docs/security-audit.md`,
   section 7.)
+  (Decided on 2026-12-11: the maintainer answered the questions in App Store Connect for
+  the first build, and the key is set to `false` to match.)
 - **Content-carrying values are redacted in descriptions and mirrors** (clipboard payloads,
   transcripts), like key material already was, although nothing logs: the rule is then
   enforced by the types and by `RedactionTests`, not by review.

@@ -34,13 +34,15 @@
 	<!--
 	  Export compliance (docs/security-audit.md, "Export compliance"). The app encrypts,
 	  and not only through iOS: SSH (swift-nio-ssh on swift-crypto/BoringSSL and CryptoKit)
-	  and Mosh (our AES-128-OCB3). There is no ITSAppUsesNonExemptEncryption key here on
-	  purpose: without it App Store Connect asks the export-compliance questions for every
-	  uploaded build, and a build cannot be tested or released before the maintainer has
-	  answered them. So nothing ships on an unexamined "exempt" claim. (`true` without a
-	  compliance code from Apple is refused at upload.) Once the answer is settled it goes
-	  here: `false`, or `true` with ITSEncryptionExportComplianceCode.
+	  and Mosh (our AES-128-OCB3). `false` is the maintainer's declaration, the same answer
+	  given in App Store Connect for the first uploaded build (decided 2026-12-11): the app
+	  uses no encryption that is not exempt. With the key set, App Store Connect does not
+	  ask the questions again for each build. If the app's encryption changes, look at the
+	  answer again before the next upload. (`true` needs ITSEncryptionExportComplianceCode
+	  from Apple; without it the upload is refused.)
 	-->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
 	<!-- Lets CADisplayLink run above 60 Hz on ProMotion iPhones (terminal rendering). -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>

@@ -30,7 +30,7 @@ redacted before this pass. Fixed in this pass:
 | F7 | Low | Licence texts missing from the tree: uucode's `LICENSE_unicode` and `LICENSE_Bjoern_Hoehrmann` (its release archive leaves them out), BoringSSL's and fiat-crypto's (swift-crypto vendors the code without them). No notices shipped in the app. | Texts added from the pinned revisions with SHA-256 (`Scripts/fetch-ghostty-vt.sh`, `Support/Licenses/`); `Scripts/make-notices.sh` → `Support/ThirdPartyNotices.txt`, bundled, shown under Settings › About › Licenses. |
 | F8 | Low | Accessibility: key bar keys were announced by their glyphs; the terminal was invisible to VoiceOver; prompts over the terminal were not modal; toasts were silent; white on system blue (locked key, "↓ n lines") was about 3.7:1; red and orange text in light mode about 3.6:1 and 2.2:1. | Section 6. |
 | F9 | Info | The password prompt said "used for this terminal screen only", but a typed password is kept in memory until the app ends. | Text corrected (`PasswordPromptView.swift`). |
-| F10 | Info | No privacy manifest; no export-compliance key; the local network string named SSH only. | `Support/PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption` (left out again on 2026-12-09, section 7), `Support/Info.plist`. Sections 5 and 7. |
+| F10 | Info | No privacy manifest; no export-compliance key; the local network string named SSH only. | `Support/PrivacyInfo.xcprivacy`, `ITSAppUsesNonExemptEncryption` (`false` since 2026-12-11, section 7), `Support/Info.plist`. Sections 5 and 7. |
 
 Left as they are, with reasons: section 8. Decisions for the maintainer: section 9.
 
@@ -202,8 +202,8 @@ Done in code, to be confirmed with VoiceOver on a device (PLAN item stays `[~]`)
 
 ## 7. Export compliance
 
-`Support/Info.plist` carries **no** `ITSAppUsesNonExemptEncryption` key (since 2026-12-09;
-before that it was `true`).
+`Support/Info.plist` sets `ITSAppUsesNonExemptEncryption` to **`false`** (since
+2026-12-11; `true` until 2026-12-09, then no key until the maintainer had answered).
 
 Facts: the app encrypts network traffic with standard, published algorithms (SSH as swift-nio-ssh
 implements it: ECDH over Curve25519 and the NIST curves, Ed25519 and ECDSA signatures,
@@ -223,17 +223,26 @@ What the key does, by Apple's documentation and by what the first upload showed:
   ("Invalid Export Compliance Code", 2026-12-09); the earlier assumption here, that `true`
   alone makes App Store Connect ask, was wrong.
 
-So the key is left out: every build waits for the maintainer's answers, and nothing ships
-on an unexamined claim.
+The key was left out for the first upload, so that the build waited for the maintainer's
+answers and nothing shipped on an unexamined claim.
 
-What must be decided, by the maintainer, in App Store Connect: which answer applies. Apple's help
-page "Export compliance documentation for encryption" lists, for an app that "uses an
-industry standard algorithm, not provided within the Apple operating system", a French
-encryption declaration, required only when the app is distributed on the App Store in
-France; Apple's developer documentation adds that exempt use may instead call for a
-year-end self-classification report to the US BIS. Check both against the current pages
-and rules. This document does not draw the conclusion. Once it is settled, put it into
-`Support/Info.plist` (`false`, or `true` with the code) so uploads stop asking.
+**Decided by the maintainer (2026-12-11):** the questions were answered in App Store
+Connect for the first build (0.1.0, build 6), and App Store Connect records it as using no
+non-exempt encryption. `Support/Info.plist` now says `false` to match, so later builds are
+not asked again. This document records the declaration; it does not draw the legal
+conclusion.
+
+What stays with the maintainer:
+
+- Apple's help page "Export compliance documentation for encryption" lists, for an app
+  that "uses an industry standard algorithm, not provided within the Apple operating
+  system", a French encryption declaration, required only when the app is distributed on
+  the App Store in France; Apple's developer documentation adds that exempt use may call
+  for a year-end self-classification report to the US BIS. Check both against the current
+  pages before the app goes on sale, in particular when choosing the countries.
+- The declaration covers the encryption the app has now (the facts above). A new
+  algorithm or a new use of encryption means looking at the answer again before the next
+  upload.
 
 ## 8. Left as it is
 
@@ -291,8 +300,8 @@ committed file is current. Run it after every dependency update.
    addition to the allowed list, or not ship libghostty-vt as built. It is a permissive
    licence (keep the notice, which the notices file now does). Open since M0
    (`docs/ghostty-vt.md`); flagged, not decided.
-2. **Export compliance** (section 7): the answer at the first TestFlight upload, and with it
-   the final value of `ITSAppUsesNonExemptEncryption` (the key is left out until then).
+2. **Export compliance** (section 7): decided on 2026-12-11, `false`. Still to check
+   before the app goes on sale: the French declaration and the year-end report named there.
 3. **Pasteboard default** (section 4): Universal Clipboard stays on for OSC 52 copies. Say so
    if copies from a server should stay on the phone (`.localOnly`) or expire.
 4. **Password pruning** (F4, section 8): saves made by the app prune, hand edits do not.
