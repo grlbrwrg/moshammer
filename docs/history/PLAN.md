@@ -181,7 +181,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] 📱 Configurable terminal menu: `[[menus]]` (built-in items, entries of your own with the action model, submenus), per-host `menu`, the ⋯ button's position / opacity / style, `open_menu` for a hidden button, Settings › Menus with an editor and live preview, live refresh (ADR 0018; MANUAL_TESTS "Terminal menu")
 - [x] Schema version field + migrations; unknown keys preserved
 - [~] Import/export a config (or a single key bar / theme) via share sheet and file picker
-- [~] Bundle 2–3 OFL-licensed monospace fonts with Nerd Font glyphs; font size via pinch and settings
+- [x] Bundle 2–3 OFL-licensed monospace fonts with Nerd Font glyphs; font size via pinch and settings
 - [x] Palettes: a few presets + custom 16 colors, foreground, background, cursor
 - [x] Validation with readable errors for hand-edited TOML
 - [x] 📱 Config backup in the Keychain: survives deleting the app; restore prompt on the first launch without a config (ADR 0017; MANUAL_TESTS "Config backup and host sync")
