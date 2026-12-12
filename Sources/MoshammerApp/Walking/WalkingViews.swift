@@ -13,7 +13,14 @@ struct WalkingEntrySection: View {
         if app.configuration.app.walkingMode {
             Section {
                 Button(action: action) {
-                    Label("Walking mode", systemImage: "figure.walk")
+                    Label {
+                        HStack(spacing: 8) {
+                            Text("Walking mode")
+                            BetaBadge()
+                        }
+                    } icon: {
+                        Image(systemName: "figure.walk")
+                    }
                 }
             } footer: {
                 Text("Agents in your Zellij sessions are read aloud and answered by voice.")
@@ -118,6 +125,14 @@ struct WalkingStartView: View {
             .navigationTitle("Walking mode")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .principal) {
+                    HStack(spacing: 8) {
+                        Text("Walking mode").font(.headline)
+                        BetaBadge()
+                    }
+                    .accessibilityElement(children: .combine)
+                    .accessibilityAddTraits(.isHeader)
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { cancel() }
                 }

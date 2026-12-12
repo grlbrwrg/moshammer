@@ -1598,12 +1598,15 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
 2. 📱 Turn "Walking mode" on.
    Expected: "Read back before sending" appears (off). `config.toml` has `walking_mode = true`
    under `[app]`. With a session open, the home screen (below the live sessions) and the
-   session drawer (⋯ › Sessions) both show "Walking mode".
+   session drawer (⋯ › Sessions) both show "Walking mode". The toggle and both entries
+   carry an orange "BETA" badge after the name, and the Settings footer begins "Beta:
+   walking mode is still changing". VoiceOver reads "Walking mode, Beta".
 3. 📱 Tap "Walking mode" in the session drawer.
    Expected: the drawer closes and the start screen comes up over the terminal. The first
    time, iOS asks for the microphone; after "Allow", if the English speech model is
    missing, the screen offers "Download the English speech model" and shows the progress
-   after a tap. "Start" stays disabled until that is done.
+   after a tap. "Start" stays disabled until that is done. The title reads "Walking mode"
+   with the "BETA" badge.
 4. 📱 Look at the list.
    Expected: one section "<host name> · work" with the two Claude Code panes, each with
    tab name and title, neither ticked ("Start" is greyed out until one is); the shell pane is not listed. Each shows "Spoken name"
