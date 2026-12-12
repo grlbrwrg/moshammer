@@ -1,13 +1,25 @@
 # Getting started
 
+## 0. Choose a setup
+
+The first launch asks how you will use the app. The answer sets what a new host starts with:
+
+- **Coding agents in Zellij:** each host runs `zellij attach -c <id>`, and its key bar and
+  swipes send Zellij's keys (tab keys, `/clear`, the microphone).
+- **Plain shell:** your login shell, a key bar with arrows and Ctrl keys, a drag scrolls back
+  through the output, two fingers switch between open sessions.
+- **Build my own:** what runs after login, the key bar, swipes, scrolling and the look, one
+  step at a time, starting from Plain shell.
+
+Settings › New hosts changes it later. Hosts you already have keep their own settings.
+
 ## 1. Add a host
 
 **+** on the home screen: a name, the host, the port (22 unless you changed it) and your
 user name on that host. Choose how to sign in: with a key (recommended) or a password.
 
-A new host is set up for Zellij: its startup command is `zellij attach -c <id>`, and its key
-bar and gestures send Zellij's keys. For a host without Zellij, see "A plain shell" below
-before you connect.
+The rest comes from the setup: the startup command, key bar, gestures, scrolling and theme.
+Each host can change them in its settings.
 
 ## 2. Set up a key
 
@@ -55,7 +67,8 @@ or German; other languages are not offered yet.
 
 ### A plain shell
 
-In the host's settings:
+With the "Plain shell" setup a new host is already set up this way. For a host made for
+Zellij, in the host's settings:
 
 - clear the startup command ("Clear (plain shell)"). With the default command and no Zellij
   on the host, the session ends at once with "command not found";

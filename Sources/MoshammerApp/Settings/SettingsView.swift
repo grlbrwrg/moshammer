@@ -121,6 +121,9 @@ struct SettingsView: View {
 
     private var customiseSection: some View {
         Section {
+            NavigationLink(value: HomeRoute.appearance(.newHosts)) {
+                LabeledContent("New hosts", value: HostSetup(app.configuration).startupTitle)
+            }
             NavigationLink(value: HomeRoute.appearance(.list(.keyBar))) {
                 LabeledContent("Key bars", value: "\(app.configuration.keyBars.count)")
             }
@@ -140,7 +143,7 @@ struct SettingsView: View {
         } header: {
             Text("Keys, gestures, appearance")
         } footer: {
-            Text("Each host picks its key bar, gesture map and theme in the host editor, which also has the scroll settings. Sessions that are already open keep their key bar and gestures; a saved theme shows at once.")
+            Text("New hosts: what a host added with + starts with. Each host picks its key bar, gesture map and theme in the host editor, which also has the scroll settings. Sessions that are already open keep their key bar and gestures; a saved theme shows at once.")
         }
     }
 

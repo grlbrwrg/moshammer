@@ -473,7 +473,8 @@ struct ProfileEditorView: View {
             Task { hasSavedPassword = await passwords.hasPassword(forProfileID: id) }
         } else {
             let id = ProfileNaming.uniqueID("host", existing: app.configuration.profiles.map(\.id))
-            draft = Profile(id: id, name: "", host: "", user: "", sshKey: app.keys.first?.id.rawValue)
+            // What [new_hosts] says (ADR 0029): the setup of the first launch or Settings › New hosts.
+            draft = app.configuration.newProfile(id: id, sshKey: app.keys.first?.id.rawValue)
         }
         portText = String(draft.port)
         startupFollowsID = draft.startupCommand == Profile.defaultStartupCommand(id: draft.id)

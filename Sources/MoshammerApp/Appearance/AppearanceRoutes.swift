@@ -16,6 +16,8 @@ enum AppearanceRoute: Hashable {
     case importExport
     /// Config sync with a host (ADR 0017).
     case configSync
+    /// What a host added in the app starts with (ADR 0029).
+    case newHosts
 
     /// The editor of one item.
     static func editor(_ kind: Configuration.ItemKind, id: String) -> AppearanceRoute {
@@ -42,6 +44,7 @@ struct AppearanceDestination: View {
         case .zellijActions: ZellijActionsView(app: app)
         case .importExport: ImportExportView(app: app)
         case .configSync: ConfigSyncView(app: app)
+        case .newHosts: NewHostsView(app: app)
         }
     }
 }

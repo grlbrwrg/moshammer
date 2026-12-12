@@ -226,6 +226,9 @@ struct HomeView: View {
                     Text(
                         "Tap + to add a host. To sign in with a key, create one under Keys (the key symbol) and add its public key to ~/.ssh/authorized_keys on the server. Without a key the app asks for the password."
                     )
+                } actions: {
+                    Button("Add host") { path.append(.newProfile) }
+                        .buttonStyle(.borderedProminent)
                 }
             }
         }

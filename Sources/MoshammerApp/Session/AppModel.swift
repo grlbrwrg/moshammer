@@ -44,6 +44,10 @@ final class AppModel: ObservableObject {
     }
 
     @Published private(set) var configState = ConfigState.loading
+    /// The first launch's setup (ADR 0029) is still to be chosen: the first config was
+    /// written with the defaults, and the setup screen comes before the home screen. Kept
+    /// across launches until a setup is chosen.
+    @Published private(set) var setupPending = UserDefaults.standard.bool(forKey: AppModel.setupPendingKey)
     @Published private(set) var configuration = Presets.defaultConfiguration
     /// Non-fatal issues of the loaded file (unknown keys and the like).
     @Published private(set) var configWarnings: [ConfigIssue] = []
@@ -91,6 +95,7 @@ final class AppModel: ObservableObject {
     private var activeObserver: (any NSObjectProtocol)?
 
     private static let spikeMigratedKey = "m2.spikeMigrated"
+    private static let setupPendingKey = "setup.pending"
     /// "Start fresh" was chosen on the restore screen: the old Keychain copy stays until the
     /// first save (`ConfigBackupPlanner.mayStore`).
     private static let backupHeldKey = "configBackup.heldAfterStartFresh"
@@ -314,6 +319,8 @@ final class AppModel: ObservableObject {
         configuration = first
         configWarnings = []
         hasComments = false
+        setupPending = true
+        defaults.set(true, forKey: Self.setupPendingKey)
         configState = .ready
         do {
             try configStore.save(first)
@@ -324,6 +331,16 @@ final class AppModel: ObservableObject {
         lock.update(settings: Self.lockSettings(first.app))
         sessions?.restoreIfNeeded()
         backUp(first, isSave: false)
+    }
+
+    /// The setup screen's choice: `[new_hosts]`, and the presets it names, are saved; the
+    /// home screen follows. Stays on the setup screen when the save fails (the notice says why).
+    func finishSetup(_ setup: HostSetup) {
+        apply(setup.applied(to: configuration)) { [weak self] saved in
+            guard let self, saved else { return }
+            self.setupPending = false
+            self.defaults.set(false, forKey: Self.setupPendingKey)
+        }
     }
 
     // MARK: Config: backup in the Keychain (ADR 0017)

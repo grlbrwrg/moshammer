@@ -44,7 +44,11 @@ private struct RootContent: View {
             case .restorePrompt(let prompt):
                 ConfigRestoreView(app: app, prompt: prompt)
             case .ready:
-                HomeView(app: app, manager: manager)
+                if app.setupPending, !app.isReadOnly {
+                    FirstLaunchSetupView(app: app)
+                } else {
+                    HomeView(app: app, manager: manager)
+                }
             }
         }
     }

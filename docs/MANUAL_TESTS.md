@@ -1857,3 +1857,50 @@ Delete `Docker`'s entry under Settings › Known hosts first, so that the host k
 default and at the largest text size.
 Not verifiable on Linux: the screens. The texts and their conditions are tested
 (`swift test --filter "ReconnectMachineTests|HostKeyFingerprintCommandTests|ConfigEditingTests"`).
+
+## First launch: choose a setup (ADR 0029)
+
+A fresh install. Use the TestFlight app, whose data is separate from the `xtool dev` build:
+delete it from the phone and install it again from TestFlight. iOS keeps the Keychain, so the
+app offers the config backup first; that is expected. The `Docker` test host for steps 4 and 8.
+
+1. 📱 Open the app. On the restore screen, tap "Start fresh".
+   Expected: "How will you use Moshammer?" with three choices: "Coding agents in Zellij",
+   "Plain shell", "Build my own", each with a line or two below. No home screen behind it.
+2. 📱 Close the app from the app switcher and open it again.
+   Expected: the same question (it stays until it is answered).
+3. 📱 Tap "Plain shell".
+   Expected: the home screen with "No hosts yet" and an "Add host" button. In the Files app,
+   `config.toml` has a `[new_hosts]` table with `startup_command = ""`, `keybar = "plain-shell"`,
+   `gestures = "sessions-only"` and `mode = "scrollback"` under `[new_hosts.scroll]`, and two
+   `[[keybars]]` and two `[[gesture_maps]]` entries.
+4. 📱 Tap "Add host". Fill in `Docker` (password sign-in) and look at the form before saving.
+   Expected: the startup command is empty (placeholder "Plain shell"), key bar "Plain shell",
+   gestures "Sessions only", scrolling "Local scrollback"; no Zellij warning. Save and connect:
+   a shell prompt, arrows on the key bar, a one-finger swipe types nothing, a drag moves
+   through the scrollback after `seq 200`.
+5. 📱 Settings › "New hosts" (the row says "Plain shell"). Choose "Zellij".
+   Expected: key bar "Claude Code + Zellij", swipes "Default", scrolling "Mouse wheel" are
+   ticked by themselves; the key bar preview below the bars changes. Save. Add another host:
+   its startup command is `zellij attach -c <its id>`. `Docker` from step 4 is unchanged.
+6. 📱 Settings › New hosts › "Another command".
+   Expected: a command field with `tmux new -A -s main`, key bar "Plain shell", scrolling
+   "Mouse wheel". Leave without saving: nothing changes.
+7. 📱 Fresh again (step 1), then "Build my own".
+   Expected: a title with "After login" and "Step 1 of 5" below it; "Plain shell" is ticked;
+   Next/Back at the bottom. Step 2 "Key bar" shows a preview of the ticked bar, whose page
+   button works; step 4 "Scrolling" has the five presets; step 5 "Look" has a theme picker
+   with a preview and a menu picker, and "Done" instead of "Next". Choose Zellij in step 1,
+   Nord and Compact in step 5, Done: the home screen; a new host has Zellij, the Zellij key
+   bar, theme Nord, menu Compact.
+8. 📱 Walking mode's Beta badge (since 2026-12-12): Settings › Walking mode on.
+   Expected: the toggle, the home screen entry and the session drawer entry show an orange
+   "BETA" after "Walking mode"; so does the start screen's title.
+9. 📱 With VoiceOver: the three choices of step 1, and the steps of "Build my own".
+   Expected: each choice is one button that reads its title and its lines; the wizard's
+   title reads the step name and "Step n of 5"; a ticked row says "Selected".
+
+**Report back:** ✅/❌ per step; how the first screen and the steps look at the default and at
+the largest text size, in light and dark mode.
+Not verifiable on Linux: the screens. `[new_hosts]`, the setups, "Add host"'s defaults and
+the fresh-install config are tested (`swift test --filter NewHostsTests`).
