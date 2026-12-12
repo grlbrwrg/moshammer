@@ -180,7 +180,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] 📱 Open sessions follow the config: a saved or hand-edited key bar, gesture map, scroll setting, theme, voice or clipboard setting applies to running sessions without reconnecting (ADR 0013, change of 2026-11-11; MANUAL_TESTS "Live config refresh")
 - [x] 📱 Configurable terminal menu: `[[menus]]` (built-in items, entries of your own with the action model, submenus), per-host `menu`, the ⋯ button's position / opacity / style, `open_menu` for a hidden button, Settings › Menus with an editor and live preview, live refresh (ADR 0018; MANUAL_TESTS "Terminal menu")
 - [x] Schema version field + migrations; unknown keys preserved
-- [~] Import/export a config (or a single key bar / theme) via share sheet and file picker
+- [x] Import/export a config (or a single key bar / theme) via share sheet and file picker
 - [x] Bundle 2–3 OFL-licensed monospace fonts with Nerd Font glyphs; font size via pinch and settings
 - [x] Palettes: a few presets + custom 16 colors, foreground, background, cursor
 - [x] Validation with readable errors for hand-edited TOML
