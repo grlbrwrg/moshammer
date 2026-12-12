@@ -182,7 +182,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] Schema version field + migrations; unknown keys preserved
 - [~] Import/export a config (or a single key bar / theme) via share sheet and file picker
 - [~] Bundle 2–3 OFL-licensed monospace fonts with Nerd Font glyphs; font size via pinch and settings
-- [~] Palettes: a few presets + custom 16 colors, foreground, background, cursor
+- [x] Palettes: a few presets + custom 16 colors, foreground, background, cursor
 - [x] Validation with readable errors for hand-edited TOML
 - [x] 📱 Config backup in the Keychain: survives deleting the app; restore prompt on the first launch without a config (ADR 0017; MANUAL_TESTS "Config backup and host sync")
 - [x] 📱 Optional config sync with a file on a host: push, Check now (the app validates the host's file), review and Apply, conflict choices, pending push (ADR 0017)
