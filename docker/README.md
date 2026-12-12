@@ -31,6 +31,12 @@ podman-compose -f docker/compose.yml down
 `down` removes the container but keeps the built image cached
 (`moshammer-testserver:local`).
 
+### Demo content for screenshots
+
+`docker/screenshots.sh` puts an invented project and a Zellij layout into the running
+server, for the shots in [`docs/screenshots/README.md`](../docs/screenshots/README.md). It
+installs python3, pytest and git in the container; `down` removes all of it.
+
 ### Smoke test
 
 ```sh
