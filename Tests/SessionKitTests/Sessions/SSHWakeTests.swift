@@ -358,7 +358,8 @@ import Transport
         // Signed in while the probe still has no answer: the old connection is given up.
         new.finishPrepare()
         try await eventually { new.snapshot.sessionStarted }
-        #expect(runtime.phase == .connected)
+        // The phase follows the session start on the runtime's own task.
+        try await eventually { runtime.phase == .connected }
         try await eventually { runtime.snapshot.liveIsCurrent }
         #expect(runtime.snapshot.live?.engine !== oldEngine)
         let newScreen = Self.screen(runtime.snapshot.live?.engine)
