@@ -41,7 +41,7 @@ import Testing
     }
 
     @Test func collisionOutcomesFollowThePolicy() throws {
-        let base = Presets.defaultConfiguration
+        let base = baseConfiguration
         let snippet = try Self.changedBarSnippet()
 
         let rename = try base.previewImport(snippet, policy: .rename)

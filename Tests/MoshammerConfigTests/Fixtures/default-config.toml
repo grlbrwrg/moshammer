@@ -22,6 +22,12 @@ swipe_right = { zellij = "tab_prev" }
 two_finger_swipe_left = { switch_session = "next" }
 two_finger_swipe_right = { switch_session = "prev" }
 
+[[gesture_maps]]
+id = "sessions-only"
+name = "Sessions only"
+two_finger_swipe_left = { switch_session = "next" }
+two_finger_swipe_right = { switch_session = "prev" }
+
 [[keybars]]
 id = "claude-zellij"
 name = "Claude Code + Zellij"
@@ -54,6 +60,43 @@ buttons = [
   { action = "voice_language_toggle", label = "DE/EN" },
 ]
 name = "Zellij"
+
+[[keybars]]
+id = "plain-shell"
+name = "Plain shell"
+
+[[keybars.pages]]
+buttons = [
+  { action = { key = "esc" }, label = "Esc" },
+  { action = { key = "tab" }, label = "Tab" },
+  { action = { modifier = "ctrl" }, label = "Ctrl" },
+  { action = { modifier = "alt" }, label = "Alt" },
+  { action = { key = "left" }, label = "←" },
+  { action = { key = "up" }, label = "↑" },
+  { action = { key = "down" }, label = "↓" },
+  { action = { key = "right" }, label = "→" },
+  { action = { key = "~" }, label = "~" },
+  { action = { key = "/" }, label = "/" },
+  { action = { key = "-" }, label = "-" },
+  { action = { key = "|" }, label = "|" },
+  { action = "paste", label = "Paste", symbol = "doc.on.clipboard" },
+]
+name = "Main"
+
+[[keybars.pages]]
+buttons = [
+  { action = { key = "home" }, label = "Home" },
+  { action = { key = "end" }, label = "End" },
+  { action = { key = "page_up" }, label = "PgUp" },
+  { action = { key = "page_down" }, label = "PgDn" },
+  { action = { ctrl = true, key = "c" }, label = "^C" },
+  { action = { ctrl = true, key = "d" }, label = "^D" },
+  { action = { ctrl = true, key = "z" }, label = "^Z" },
+  { action = { ctrl = true, key = "r" }, label = "^R" },
+  { action = "open_session_picker", label = "Sessions" },
+  { action = "voice", label = "Mic", symbol = "mic" },
+]
+name = "More"
 
 [[menus]]
 id = "default"

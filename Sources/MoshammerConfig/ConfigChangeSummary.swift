@@ -27,7 +27,7 @@ public struct ConfigChangeSummary: Sendable, Equatable {
     }
 
     /// Groups with at least one line, in a fixed order: hosts, key bars, gesture maps,
-    /// menus, Zellij actions, themes, app settings, other.
+    /// menus, Zellij actions, themes, app settings, new hosts, other.
     public var groups: [Group]
 
     public init(groups: [Group] = []) {
@@ -122,6 +122,7 @@ extension Configuration {
         add("Zellij actions", ChangeBuilder.zellij(zellijActions, new.zellijActions))
         add("Themes", ChangeBuilder.themes(themes, new.themes))
         add("App settings", ChangeBuilder.app(app, new.app))
+        add("New hosts", ChangeBuilder.newHosts(newHosts, new.newHosts))
         if extra != new.extra {
             add("Other", [.init("unknown top-level keys changed: \(ChangeBuilder.keyNames(extra, new.extra))")])
         }
@@ -538,6 +539,26 @@ private enum ChangeBuilder {
                  f.extra(o.extra, n.extra)
                  return f.lines
              })
+    }
+
+    /// `[new_hosts]`: what runs on a new host is sensitive, as a host's startup command is.
+    static func newHosts(_ o: NewHostDefaults, _ n: NewHostDefaults) -> [Line] {
+        var f = Fields(prefix: "new_hosts")
+        let shown: (String?) -> String = { $0.map(q) ?? "the default" }
+        f.field("startup_command", o.startupCommand, n.startupCommand, sensitive: true, shown)
+        f.field("keybar", o.keyBar, n.keyBar, shown)
+        f.field("gestures", o.gestures, n.gestures, shown)
+        f.field("theme", o.theme, n.theme, shown)
+        f.field("menu", o.menu, n.menu, shown)
+        let (os, ns) = (o.scroll ?? ScrollSettings(), n.scroll ?? ScrollSettings())
+        f.field("scroll.mode", os.mode, ns.mode) { $0.rawValue }
+        f.field("scroll.pixels_per_step", os.pixelsPerStep, ns.pixelsPerStep, number)
+        f.field("scroll.acceleration", os.acceleration, ns.acceleration, number)
+        f.action("scroll.up", os.up, ns.up)
+        f.action("scroll.down", os.down, ns.down)
+        f.extra(o.extra, n.extra)
+        f.extra(os.extra, ns.extra, in: "scroll")
+        return f.lines.map { Line(String($0.text.dropFirst("new_hosts: ".count)), sensitive: $0.sensitive) }
     }
 
     static func app(_ o: AppSettings, _ n: AppSettings) -> [Line] {

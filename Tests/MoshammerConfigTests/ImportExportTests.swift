@@ -45,7 +45,7 @@ import Testing
     }
 
     @Test func renameOnCollisionRewritesReferences() throws {
-        let result = try Presets.defaultConfiguration.importing(Self.changedBar(), policy: .rename)
+        let result = try baseConfiguration.importing(Self.changedBar(), policy: .rename)
         let c = result.configuration
         #expect(c.keyBars.map(\.id) == ["claude-zellij", "claude-zellij-2"])
         #expect(c.keyBars[0] == Presets.claudeZellijKeyBar)
@@ -61,7 +61,7 @@ import Testing
     }
 
     @Test func replaceAndSkipPolicies() throws {
-        let replaced = try Presets.defaultConfiguration.importing(Self.changedBar(), policy: .replace).configuration
+        let replaced = try baseConfiguration.importing(Self.changedBar(), policy: .replace).configuration
         #expect(replaced.keyBars.map(\.name) == ["Mine"])
         #expect(replaced.zellijActions["tab_next"] == .key("l", alt: true))
 

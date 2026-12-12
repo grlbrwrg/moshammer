@@ -25,12 +25,12 @@ struct ConfigBackupTests {
         let text = ConfigCodec.encode(config)
         let result = try await backup.store(text: text, configuration: config, appVersion: "1.0 (7)", now: date)
         let expected = ConfigBackupMetadata(
-            savedAt: date, appVersion: "1.0 (7)", profileCount: 2, keyBarCount: 1, gestureMapCount: 1, themeCount: 3,
+            savedAt: date, appVersion: "1.0 (7)", profileCount: 2, keyBarCount: 2, gestureMapCount: 2, themeCount: 3,
             sha256: ConfigDigest.sha256(text), byteCount: text.utf8.count)
         #expect(result == .stored(expected))
         #expect(await backup.metadata() == expected)
         #expect(await backup.load() == ConfigBackupStore.Backup(text: text, metadata: expected, knownHosts: nil))
-        #expect(expected.contentsText == "2 hosts, 1 key bar, 3 themes")
+        #expect(expected.contentsText == "2 hosts, 2 key bars, 3 themes")
         #expect(await storage.accounts == ["config-meta.v1", "config.v1"])
         #expect(ConfigBackupStore.keychainService == "com.grlbrwrg.moshammer.config-backup")
     }

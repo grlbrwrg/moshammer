@@ -62,6 +62,7 @@ extension Configuration {
         for (i, profile) in profiles.enumerated() {
             validate(profile, path: Path.index("profiles", i), log: log, knownKeyIDs: knownKeyIDs)
         }
+        validateNewHosts(log: log)
         for (i, bar) in keyBars.enumerated() {
             let p = Path.index("keybars", i)
             if bar.pages.isEmpty { log.warning(Path.key(p, "pages"), "key bar \"\(bar.id)\" has no pages, so it shows no buttons") }
@@ -196,19 +197,11 @@ extension Configuration {
             log.error(at("ssh_key"), "refers to key \"\(key)\", which is not in the key store\(Self.choices(known.sorted()))")
         }
 
-        let s = p.scroll
         let sp = at("scroll")
-        if !(s.pixelsPerStep > 0) { log.error(Path.key(sp, "pixels_per_step"), "must be greater than 0") }
-        if !(s.acceleration > 0) { log.error(Path.key(sp, "acceleration"), "must be greater than 0 (1.0 = no acceleration)") }
-        if s.mode == .keys {
-            if s.up == nil { log.error(Path.key(sp, "up"), "is required when mode = \"keys\"") }
-            if s.down == nil { log.error(Path.key(sp, "down"), "is required when mode = \"keys\"") }
-        }
-        if s.mode == .scrollback && p.transport == .mosh {
+        validate(p.scroll, path: sp, log: log)
+        if p.scroll.mode == .scrollback && p.transport == .mosh {
             log.warning(Path.key(sp, "mode"), "\"scrollback\" needs SSH; Mosh sessions have no local scrollback")
         }
-        if let up = s.up { validate(up, path: Path.key(sp, "up"), log: log) }
-        if let down = s.down { validate(down, path: Path.key(sp, "down"), log: log) }
 
         let mp = at("mosh")
         if let cmd = p.mosh.serverCommand, cmd.isEmpty {
@@ -220,6 +213,36 @@ extension Configuration {
             }
         }
         if p.mosh.locale.isEmpty { log.error(Path.key(mp, "locale"), "must not be empty, e.g. \"en_US.UTF-8\"") }
+    }
+
+    private func validate(_ s: ScrollSettings, path sp: String, log: IssueLog) {
+        if !(s.pixelsPerStep > 0) { log.error(Path.key(sp, "pixels_per_step"), "must be greater than 0") }
+        if !(s.acceleration > 0) { log.error(Path.key(sp, "acceleration"), "must be greater than 0 (1.0 = no acceleration)") }
+        if s.mode == .keys {
+            if s.up == nil { log.error(Path.key(sp, "up"), "is required when mode = \"keys\"") }
+            if s.down == nil { log.error(Path.key(sp, "down"), "is required when mode = \"keys\"") }
+        }
+        if let up = s.up { validate(up, path: Path.key(sp, "up"), log: log) }
+        if let down = s.down { validate(down, path: Path.key(sp, "down"), log: log) }
+    }
+
+    /// `[new_hosts]` (ADR 0029). A reference to something that does not exist is only a
+    /// warning: no host uses it yet, and "Add host" takes the built-in default instead.
+    private func validateNewHosts(log: IssueLog) {
+        let d = newHosts
+        if let id = d.keyBar, keyBar(id: id) == nil {
+            log.warning("new_hosts.keybar", "refers to key bar \"\(id)\", which does not exist; new hosts get \"\(Presets.claudeZellijKeyBarID)\"\(Self.choices(keyBars.map(\.id)))")
+        }
+        if let id = d.gestures, gestureMap(id: id) == nil {
+            log.warning("new_hosts.gestures", "refers to gesture map \"\(id)\", which does not exist; new hosts get \"\(Presets.defaultGestureMapID)\"\(Self.choices(gestureMaps.map(\.id)))")
+        }
+        if let id = d.theme, theme(id: id) == nil {
+            log.warning("new_hosts.theme", "refers to theme \"\(id)\", which does not exist; new hosts get \"\(Presets.defaultThemeID)\"\(Self.choices(themes.map(\.id)))")
+        }
+        if let id = d.menu, !newHostMenuExists(id) {
+            log.warning("new_hosts.menu", "refers to menu \"\(id)\", which does not exist; new hosts get the default menu\(Self.choices(menus.map(\.id)))")
+        }
+        if let scroll = d.scroll { validate(scroll, path: "new_hosts.scroll", log: log) }
     }
 
     private func validate(_ t: Theme, path: String, log: IssueLog) {

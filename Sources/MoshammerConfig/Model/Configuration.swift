@@ -13,12 +13,14 @@ public struct Configuration: Sendable, Equatable {
     public var menus: [TerminalMenu]
     /// Named Zellij key bindings, referenced by `{ zellij = "name" }` actions.
     public var zellijActions: [String: Action]
+    /// `[new_hosts]`: what a host added in the app starts with (ADR 0029).
+    public var newHosts: NewHostDefaults
     /// Unknown top-level keys and tables, kept on save.
     public var extra: TOMLTable
 
     public init(app: AppSettings = .init(), profiles: [Profile] = [], keyBars: [KeyBar] = [],
                 gestureMaps: [GestureMap] = [], themes: [Theme] = [], menus: [TerminalMenu] = [],
-                zellijActions: [String: Action] = [:], extra: TOMLTable = [:]) {
+                zellijActions: [String: Action] = [:], newHosts: NewHostDefaults = .init(), extra: TOMLTable = [:]) {
         self.app = app
         self.profiles = profiles
         self.keyBars = keyBars
@@ -26,6 +28,7 @@ public struct Configuration: Sendable, Equatable {
         self.themes = themes
         self.menus = menus
         self.zellijActions = zellijActions
+        self.newHosts = newHosts
         self.extra = extra
     }
 
@@ -162,8 +165,9 @@ extension Configuration {
         for name in zellijTable.keys.sorted() {
             zellij[name] = Action.decode(zellijTable[name]!, path: Path.key("zellij_actions", name), log: log) ?? .placeholder
         }
+        let newHosts = NewHostDefaults.decode(r.table("new_hosts") ?? [:], path: "new_hosts", log: log)
         return Configuration(app: app, profiles: profiles, keyBars: keyBars, gestureMaps: gestureMaps, themes: themes,
-                             menus: menus, zellijActions: zellij, extra: r.extra())
+                             menus: menus, zellijActions: zellij, newHosts: newHosts, extra: r.extra())
     }
 
     private static func decodeArray<T>(
@@ -190,6 +194,8 @@ extension Configuration {
         if !themes.isEmpty { t["themes"] = .array(themes.map { $0.toTOML() }) }
         if !menus.isEmpty { t["menus"] = .array(menus.map { $0.toTOML() }) }
         if !zellijActions.isEmpty { t["zellij_actions"] = .table(zellijActions.mapValues { $0.toTOML() }) }
+        // Written only when set, so files from before the table existed stay byte-identical.
+        if !newHosts.isEmpty { t["new_hosts"] = newHosts.toTOML() }
         return extra.merging(known: t)
     }
 
@@ -201,8 +207,9 @@ extension Configuration {
             // zellij_actions.<name>, gesture_maps.<gesture>, menus.items
             return path[0] == "zellij_actions" || path[0] == "gesture_maps" || path == ["menus", "items"]
         case 3:
-            // keybars.pages.buttons, profiles.scroll.up/down
-            return path == ["keybars", "pages", "buttons"] || (path[0] == "profiles" && path[1] == "scroll")
+            // keybars.pages.buttons, profiles.scroll.up/down, new_hosts.scroll.up/down
+            return path == ["keybars", "pages", "buttons"]
+                || ((path[0] == "profiles" || path[0] == "new_hosts") && path[1] == "scroll")
         default:
             return false
         }

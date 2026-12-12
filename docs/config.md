@@ -61,6 +61,7 @@ the same file. Code: `Sources/MoshammerConfig`. Library choice: ADR 0004.
 | `[[gesture_maps]]` | array | Gesture maps. |
 | `[[themes]]` | array | Fonts and colours. |
 | `[[menus]]` | array | Terminal menus (the ⋯ button). Optional. |
+| `[new_hosts]` | table | What a host added in the app starts with. Optional. |
 
 Ids (`id`, and `[zellij_actions]` names) use letters, digits, `-` and `_`. They must be unique
 within their list. Other entries refer to them by id.
@@ -160,6 +161,47 @@ NUL byte or exceed 1 MiB are ignored. The app never shows or logs the text.
 
 `[profiles.mosh]`: `server_command` (replaces `mosh-server`, optional), `udp_port_range`
 (`[first, last]`, optional), `locale` (passed as `LANG`, default `"en_US.UTF-8"`), `prediction` (local echo, see the table above).
+
+## `[new_hosts]`
+
+What a host added in the app ("Add host") starts with (ADR 0029). The first launch asks how
+the app will be used and writes this table; Settings › New hosts changes it. Every key is
+optional, and the app writes the table only when it has one. A key that is missing, or that
+names something the file does not have (a warning), gives the default of `[[profiles]]`. A
+host in the file never changes with it: it only fills in the "Add host" form.
+
+| Key | Default | Notes |
+|---|---|---|
+| `startup_command` | `"zellij attach -c <id>"` | `""` = plain shell. Any other text is run as it is, on every new host; `<id>` is not replaced. |
+| `keybar` | `"claude-zellij"` | Key bar id. |
+| `gestures` | `"default"` | Gesture map id. |
+| `theme` | `"dracula"` | Theme id. |
+| `menu` | `"default"` | Menu id. |
+| `[new_hosts.scroll]` | as `[profiles.scroll]` | The same keys and checks as `[profiles.scroll]`. |
+
+The setups the first launch offers:
+
+| Setup | `startup_command` | `keybar` | `gestures` | `scroll.mode` |
+|---|---|---|---|---|
+| Coding agents in Zellij | (left out: Zellij) | `claude-zellij` | `default` | `wheel` |
+| Plain shell | `""` | `plain-shell` | `sessions-only` | `scrollback` |
+| Build my own | chosen step by step, starting from Plain shell | | | |
+
+A fresh install has both key bars (`claude-zellij`, `plain-shell`) and both gesture maps
+(`default`, `sessions-only`), whichever setup is chosen.
+
+```toml
+[new_hosts]
+startup_command = ""
+keybar = "plain-shell"
+gestures = "sessions-only"
+theme = "dracula"
+
+[new_hosts.scroll]
+mode = "scrollback"
+pixels_per_step = 20.0
+acceleration = 1.0
+```
 
 ## Actions
 

@@ -92,6 +92,20 @@ startup_command = ""
 theme = "solarized-light"
 """#
 
+/// The fresh install of the builds before ADR 0029: one key bar and one gesture map. Most
+/// tests are written against it (indices like `keybars[1]` in their expectations).
+let baseConfiguration: Configuration = {
+    var c = Presets.defaultConfiguration
+    c.keyBars = [Presets.claudeZellijKeyBar]
+    c.gestureMaps = [Presets.defaultGestureMap]
+    return c
+}()
+
 func defaultTOML(appending extra: String = "") -> String {
+    ConfigCodec.encode(baseConfiguration) + "\n" + extra
+}
+
+/// As `defaultTOML`, from today's fresh install.
+func freshTOML(appending extra: String = "") -> String {
     ConfigCodec.encode(Presets.defaultConfiguration) + "\n" + extra
 }

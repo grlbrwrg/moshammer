@@ -268,12 +268,14 @@ public enum Presets {
 
     // MARK: Whole config
 
-    /// A fresh install: presets, no profiles yet.
+    /// A fresh install: presets, no profiles yet. Both key bars and both gesture maps, so a
+    /// host can switch between Zellij and a plain shell without a detour through Settings
+    /// (ADR 0029). The first launch's setup then fills `[new_hosts]` (`HostSetup`).
     public static let defaultConfiguration = Configuration(
         app: AppSettings(),
         profiles: [],
-        keyBars: [claudeZellijKeyBar],
-        gestureMaps: [defaultGestureMap],
+        keyBars: keyBarPresets,
+        gestureMaps: gestureMapPresets,
         themes: themes,
         menus: [defaultMenu],
         zellijActions: zellijActions

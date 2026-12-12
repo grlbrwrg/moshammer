@@ -23,6 +23,8 @@ struct ConfigSchemaTests {
         c.keyBars[0].pages[0].buttons.append(KeyBarButton("x", .sequence([.key("a", ctrl: true, alt: true, shift: true)], delayMs: 5), symbol: "mic"))
         c.keyBars[0].pages[0].buttons.append(KeyBarButton("m", .modifier(.alt)))
         for gesture in Gesture.allCases where c.gestureMaps[0][gesture] == nil { c.gestureMaps[0][gesture] = .key("esc") }
+        c.newHosts = NewHostDefaults(startupCommand: "", keyBar: "k", gestures: "g", theme: "t", menu: "m",
+                                     scroll: ScrollSettings(mode: .keys, up: .key("up"), down: .key("down")))
         return c
     }
 

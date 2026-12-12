@@ -102,6 +102,7 @@ Comments are dropped when the app saves the file. No secrets belong in this file
   gesture_maps: array of tables, default none. Gesture maps: [[gesture_maps]].
   themes: array of tables, default none. Fonts and colours: [[themes]].
   menus: array of tables, default none (the built-in default menu). Terminal menus: [[menus]].
+  new_hosts: table, default none. What a host added in the app starts with: [new_hosts].
 
 [app]  App-wide settings.
   lock_timeout_seconds: integer, default 60. Face ID again after this long in the background; 0 = always; must be >= 0.
@@ -157,6 +158,21 @@ Comments are dropped when the app saves the file. No secrets belong in this file
   udp_port_range: array of 2 integers, default none. [first, last], e.g. [60001, 60010].
   locale: string, default "en_US.UTF-8". Passed as LANG.
   prediction: string (adaptive | always | never), default "adaptive". Local echo: show typed characters before the host confirms them. adaptive = only on a slow connection.
+
+[new_hosts]  What a host added in the app (Add host) starts with; chosen at the first launch and in Settings › New hosts. Every key is optional: a missing one, or one that names nothing in the file, gives the default shown. Existing [[profiles]] never change with it.
+  startup_command: string, default "zellij attach -c <id>". "" = plain shell; any other text is run as it is (no <id> substitution).
+  keybar: string, default "claude-zellij". A [[keybars]] id.
+  gestures: string, default "default". A [[gesture_maps]] id.
+  theme: string, default "dracula". A [[themes]] id.
+  menu: string, default "default". A [[menus]] id.
+  scroll: table, default defaults. [new_hosts.scroll]: the same keys as [profiles.scroll].
+
+[new_hosts.scroll]  As [profiles.scroll].
+  mode: string (wheel | keys | scrollback), default "wheel"
+  pixels_per_step: number, default 20.0
+  acceleration: number, default 1.0
+  up: action, default none. Required when mode = "keys".
+  down: action, default none. Required when mode = "keys".
 
 [[keybars]]  One key bar.
   id: string, default required. letters, digits, - and _; unique in its list; other entries refer to it
