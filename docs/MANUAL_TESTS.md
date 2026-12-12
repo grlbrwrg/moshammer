@@ -328,7 +328,7 @@ Goal: host profiles from `config.toml`, the Keys screen with both key types, pas
 ### G. Config file
 
 32. **Visible in Files.** Settings → **Reveal in Files** (or open the Files app → On My iPhone → Moshammer).
-    Expected: `config.toml` (and `config.toml.bak` after the saves above). If "Reveal in Files" does nothing, report it; the folder must still be reachable by hand.
+    Expected: the Files app opens in the app's folder, with `config.toml` (and `config.toml.bak` after the saves above). If iOS refuses the link, an alert "Files did not open" names the way by hand; report that. With the TestFlight app and an `xtool dev` build both installed, Files shows two Moshammer folders, one per app.
 
 33. **Hand edit.** In Files, long-press `config.toml` → open/edit it (e.g. with a text editor app, or copy it to the dev box, edit, copy back). Change `name = "Docker"` to `name = "Docker (edited)"` and add a comment line `# my comment` somewhere. Return to Moshammer.
     Expected: the list shows "Docker (edited)" (after returning to the app, or after relaunch).
@@ -759,7 +759,7 @@ Needs a host with a plain shell (`Docker` from M2 will do) and one with Zellij +
 
 ### A. Key bars
 
-1. **Lists.** Settings (gear). There is a section **Keys, gestures, appearance** with Key bars, Gesture maps, Themes, Zellij actions, Import and export. Open **Key bars**.
+1. **Lists.** Settings (gear). There is a section **Keys, gestures, appearance** with Key bars, Gesture maps, Themes, Zellij actions (Import and export is in the section **Config file**). Open **Key bars**.
    Expected: "Claude Code + Zellij" with pages, keys and "n hosts". **+** offers New from preset (Claude Code + Zellij, Plain shell) and Empty key bar.
 
 2. **New from preset, duplicate, rename, delete guard.** **+** → Plain shell. Swipe it left → Duplicate. Touch and hold the copy → Rename… → "Mine". Swipe "Claude Code + Zellij" left → Delete.

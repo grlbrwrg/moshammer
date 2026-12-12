@@ -59,6 +59,25 @@ struct SettingsView: View {
             })
     }
 
+    /// Opens the Files app at the app's folder through the `shareddocuments` link: the
+    /// folder's file URL with its scheme swapped, percent-encoded and with the trailing slash
+    /// of a folder (the earlier link was built from the bare path and opened nothing on the
+    /// device). If iOS refuses the link, says where the folder is.
+    private func revealInFiles() {
+        let folder = app.configDirectory.absoluteString
+        let link = folder.hasSuffix("/") ? folder : folder + "/"
+        let notice = Notice(
+            title: "Files did not open",
+            message: "Open the Files app: Browse › On My iPhone › Moshammer. With the TestFlight app and a development build both installed, there are two Moshammer folders; each app has its own.")
+        guard link.hasPrefix("file://"), let url = URL(string: "shareddocuments://" + link.dropFirst("file://".count)) else {
+            app.notice = notice
+            return
+        }
+        UIApplication.shared.open(url) { opened in
+            if !opened { app.notice = notice }
+        }
+    }
+
     private var generalSection: some View {
         Section {
             Picker("Links open", selection: appSetting(\.linkOpenMode)) {
@@ -139,7 +158,6 @@ struct SettingsView: View {
             NavigationLink(value: HomeRoute.appearance(.zellijActions)) {
                 LabeledContent("Zellij actions", value: "\(app.configuration.zellijActions.count)")
             }
-            NavigationLink("Import and export", value: HomeRoute.appearance(.importExport))
         } header: {
             Text("Keys, gestures, appearance")
         } footer: {
@@ -188,13 +206,8 @@ struct SettingsView: View {
 
             Section {
                 LabeledContent("File", value: "config.toml")
-                Button("Reveal in Files") {
-                    // Opens the Files app at the app's folder. If iOS ignores the link, the
-                    // folder is under On My iPhone › Moshammer.
-                    if let url = URL(string: "shareddocuments://" + app.configDirectory.path(percentEncoded: true)) {
-                        UIApplication.shared.open(url)
-                    }
-                }
+                Button("Reveal in Files") { revealInFiles() }
+                NavigationLink("Import and export", value: HomeRoute.appearance(.importExport))
                 Button("Reload config file") { app.reloadConfig() }
                 NavigationLink(value: HomeRoute.appearance(.configSync)) {
                     VStack(alignment: .leading, spacing: 2) {
