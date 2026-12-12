@@ -192,7 +192,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] Logging audit: no keys, passwords, or terminal content in logs (`docs/security-audit.md`; syslog spot check on device: MANUAL_TESTS M10)
 - [x] No analytics; local crash logs only (network inventory, licences and notices, export-compliance key: `docs/security-audit.md`)
 - [~] 📱 Basic accessibility (Dynamic Type for non-terminal UI, VoiceOver labels on the key bar): in code and tested where pure; needs the VoiceOver and text-size pass of MANUAL_TESTS M10
-- [~] App icon as loose PNGs (xtool has no asset catalogs)
+- [x] App icon as loose PNGs (xtool has no asset catalogs)
 - [x] Paid developer account, TestFlight build (via macOS CI): account active since 2026-12-08; first build signed and uploaded to App Store Connect on 2026-12-09 by the TestFlight workflow (ADR 0028, `docs/release.md`)
 
 ---
