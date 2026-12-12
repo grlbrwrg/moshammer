@@ -3,7 +3,15 @@
 A native iPhone SSH terminal, Mosh-compatible, tuned for driving coding agents (Claude Code
 and the like) inside Zellij from a phone.
 
-<!-- Screenshots: docs/screenshots/README.md lists the shots to take. -->
+<p>
+  <img src="docs/screenshots/07-setup.png" width="240" alt="The first launch: How will you use Moshammer? Coding agents in Zellij, Plain shell, or Build my own">
+  <img src="docs/screenshots/01-session.png" width="240" alt="A Zellij session with a test run and a tide chart, and the key bar below">
+  <img src="docs/screenshots/04-settings.png" width="240" alt="Settings: the key bar editor with a preview of the Plain shell key bar">
+</p>
+
+<!-- More shots: docs/screenshots/README.md lists them. -->
+
+
 
 ## What it does
 

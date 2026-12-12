@@ -4,19 +4,20 @@ Taken on an iPhone in portrait and saved here under these names; the README and 
 Store listing use them. Use the demo host below: no real host names, user names or project
 content.
 
-| File | Shows |
-|---|---|
-| `01-session.png` | A coding agent in Zellij with the key bar visible |
-| `02-keybar.png` | The key bar's second page or the arrow pad in use |
-| `03-sessions.png` | The session switcher with several live sessions |
-| `04-settings.png` | Settings: hosts and the key bar editor |
-| `05-menu.png` | The terminal menu open |
-| `06-voice.png` | Voice input while dictating |
-| `07-setup.png` | The first launch: "How will you use Moshammer?" |
+| File | Shows | Taken |
+|---|---|---|
+| `01-session.png` | A coding agent in Zellij with the key bar visible | for now the `tests` tab |
+| `02-keybar.png` | The key bar's second page or the arrow pad in use | |
+| `03-sessions.png` | The session switcher with several live sessions | |
+| `04-settings.png` | Settings: hosts and the key bar editor | yes |
+| `05-menu.png` | The terminal menu open | |
+| `06-voice.png` | Voice input while dictating | |
+| `07-setup.png` | The first launch: "How will you use Moshammer?" | yes |
 
-App Store Connect wants iPhone screenshots of the 6.9" (1320 × 2868 or 1290 × 2796) or
-6.5" (1284 × 2778 or 1242 × 2688) size; a smaller iPhone's screenshots are not accepted
-there, but serve the README.
+The ones here are from an iPhone 15 (1179 × 2556), with their metadata removed. App Store
+Connect wants iPhone screenshots of the 6.9" (1320 × 2868 or 1290 × 2796) or 6.5" (1284 ×
+2778 or 1242 × 2688) size; a smaller iPhone's screenshots are not accepted there, but serve
+the README.
 
 ## The demo host
 
