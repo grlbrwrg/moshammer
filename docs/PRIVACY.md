@@ -22,7 +22,6 @@ Terminal content is shown and then gone: it is not written to disk or to any log
   host you choose, over SSH.
 - **The clipboard.** A remote program can ask to put text on the clipboard; you are asked,
   per host. Remote programs can never read your clipboard.
-
 - **Walking mode** (off unless you turn it on) reads what Claude Code says on your hosts
   aloud with the system voice and types your spoken replies into its panes. For that it
   follows Claude Code's own conversation files on the host during the walk. The
@@ -47,6 +46,21 @@ Nothing is sent to the developer or to any third party.
   listen while the iPhone is locked.
 - **Face ID:** for the optional app lock.
 
+## Deleting your data
+
+Everything is on your iPhone, so you delete it there:
+
+- Hosts and settings: delete them in the app, or delete `config.toml` in the Files app.
+- Keys: Settings › Keys, then delete each key. Saved passwords go with their host.
+- The copy of the settings in the Keychain: Settings › Import and export › Delete backup.
+
+Deleting the app removes `config.toml`, but iOS keeps an app's Keychain items after the
+app is deleted: delete the keys and the backup in the app first if you want them gone too.
+Data on your hosts (your sessions, a synced config file) is yours to delete there.
+
 ## Contact
 
-Questions about privacy: open an issue in the project's repository.
+Questions about privacy: open an issue in the project's repository,
+https://github.com/grlbrwrg/moshammer/issues.
+
+Last updated: 2026-12-12.
