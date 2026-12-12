@@ -176,7 +176,7 @@ Candidate dependencies (confirm in M0, record in an ADR):
 - [x] 📱 Dictate a Claude Code prompt in German and in English (`docs/MANUAL_TESTS.md` M8, steps 15–16)
 
 ### M9 — Config, settings UI, appearance
-- [~] Settings UI for profiles, key bars, gesture maps, scroll maps, themes, all writing back to TOML
+- [x] Settings UI for profiles, key bars, gesture maps, scroll maps, themes, all writing back to TOML
 - [x] 📱 Open sessions follow the config: a saved or hand-edited key bar, gesture map, scroll setting, theme, voice or clipboard setting applies to running sessions without reconnecting (ADR 0013, change of 2026-11-11; MANUAL_TESTS "Live config refresh")
 - [x] 📱 Configurable terminal menu: `[[menus]]` (built-in items, entries of your own with the action model, submenus), per-host `menu`, the ⋯ button's position / opacity / style, `open_menu` for a hidden button, Settings › Menus with an editor and live preview, live refresh (ADR 0018; MANUAL_TESTS "Terminal menu")
 - [x] Schema version field + migrations; unknown keys preserved
