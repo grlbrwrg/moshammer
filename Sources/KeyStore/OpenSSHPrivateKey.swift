@@ -92,14 +92,14 @@ public enum OpenSSHPrivateKey {
         return key
     }
 
-    private struct Header {
+    struct Header {
         var cipher: String
         var kdf: String
         var kdfOptions: [UInt8]
         var keyCount: UInt32
     }
 
-    private static func readHeader(_ reader: inout SSHReader) throws -> Header {
+    static func readHeader(_ reader: inout SSHReader) throws -> Header {
         guard (try? reader.readBytes(authMagic.count)) == authMagic else {
             throw OpenSSHKeyError.notOpenSSHPrivateKey
         }
@@ -117,7 +117,7 @@ public enum OpenSSHPrivateKey {
         return Header(cipher: cipher, kdf: kdf, kdfOptions: options, keyCount: count)
     }
 
-    private static func decodeArmor(_ text: String) throws -> [UInt8] {
+    static func decodeArmor(_ text: String) throws -> [UInt8] {
         guard let begin = text.range(of: beginMarker),
               let end = text.range(of: endMarker, range: begin.upperBound..<text.endIndex)
         else { throw OpenSSHKeyError.notOpenSSHPrivateKey }
@@ -128,7 +128,7 @@ public enum OpenSSHPrivateKey {
         return Array(data)
     }
 
-    private static func decrypt(_ ciphertext: [UInt8], trailing: [UInt8], header: Header, passphrase: String) throws -> [UInt8] {
+    static func decrypt(_ ciphertext: [UInt8], trailing: [UInt8], header: Header, passphrase: String) throws -> [UInt8] {
         guard header.kdf == "bcrypt" else { throw OpenSSHKeyError.unsupportedKDF(header.kdf) }
         var options = SSHReader(header.kdfOptions)
         let salt = try options.readString()
@@ -207,12 +207,48 @@ public enum OpenSSHPrivateKey {
 
     // MARK: Serialisation
 
+    /// bcrypt rounds of an export. ssh-keygen's default is 16; more make guessing the
+    /// passphrase of a file that got out slower, at a fraction of a second on the phone.
+    public static let exportBcryptRounds: UInt32 = 64
+
     /// Serialises `key` as an **unencrypted** OpenSSH private key file (what
-    /// `ssh-keygen -N ""` writes), for backup/export. The result is secret; treat it like the
-    /// key itself.
+    /// `ssh-keygen -N ""` writes). The result is secret; treat it like the key itself. The
+    /// app exports only encrypted files (`serialize(_:comment:passphrase:rounds:)`).
     public static func serialize(_ key: SSHPrivateKey, comment: String? = nil) -> SecretBytes {
+        // Cannot throw without encryption.
+        try! serialize(key, comment: comment, encryption: nil, check: UInt32.random(in: .min ... .max))
+    }
+
+    /// Serialises `key` as an OpenSSH private key file encrypted with `passphrase`: what
+    /// `ssh-keygen -N <passphrase> -Z aes256-ctr -a <rounds>` writes (aes256-ctr, bcrypt
+    /// with a random 16-byte salt). `ssh-keygen -y -f <file>` and Moshammer's import open it.
+    ///
+    /// - Throws: `OpenSSHKeyError.emptyPassphrase`, `.kdfRoundsTooHigh`.
+    public static func serialize(
+        _ key: SSHPrivateKey, comment: String? = nil, passphrase: String, rounds: UInt32 = exportBcryptRounds
+    ) throws -> SecretBytes {
+        var salt = [UInt8](repeating: 0, count: 16)
+        var generator = SystemRandomNumberGenerator()
+        for index in salt.indices { salt[index] = generator.next() }
+        return try serialize(
+            key, comment: comment, encryption: Encryption(passphrase: passphrase, salt: salt, rounds: rounds),
+            check: generator.next())
+    }
+
+    struct Encryption {
+        var passphrase: String
+        var salt: [UInt8]
+        var rounds: UInt32
+    }
+
+    /// The file, with the random parts given (tests reproduce ssh-keygen's output with them).
+    static func serialize(_ key: SSHPrivateKey, comment: String?, encryption: Encryption?, check: UInt32) throws -> SecretBytes {
+        if let encryption {
+            guard !encryption.passphrase.isEmpty else { throw OpenSSHKeyError.emptyPassphrase }
+            guard encryption.rounds <= maximumBcryptRounds else { throw OpenSSHKeyError.kdfRoundsTooHigh(encryption.rounds) }
+            precondition(encryption.rounds >= 1 && !encryption.salt.isEmpty)
+        }
         var section = SSHWriter()
-        let check = UInt32.random(in: .min ... .max)
         section.writeUInt32(check)
         section.writeUInt32(check)
         section.writeString(key.algorithm.sshName)
@@ -231,21 +267,39 @@ public enum OpenSSHPrivateKey {
             section.writeMPInt(unsigned: raw)
         }
         section.writeString(comment ?? key.comment)
+        // Padded to the cipher's block size: 8 without a cipher, AES's 16 with one.
+        let blockSize = encryption == nil ? 8 : 16
         var pad: UInt8 = 1
-        while section.bytes.count % 8 != 0 {
+        while section.bytes.count % blockSize != 0 {
             section.writeRaw([pad])
             pad += 1
         }
 
         var file = SSHWriter()
         file.writeRaw(authMagic)
-        file.writeString("none")
-        file.writeString("none")
-        file.writeString([UInt8]())
+        if let encryption {
+            file.writeString("aes256-ctr")
+            file.writeString("bcrypt")
+            var options = SSHWriter()
+            options.writeString(encryption.salt)
+            options.writeUInt32(encryption.rounds)
+            file.writeString(options.bytes)
+        } else {
+            file.writeString("none")
+            file.writeString("none")
+            file.writeString([UInt8]())
+        }
         file.writeUInt32(1)
         file.writeString(key.publicKey.blob)
-        file.writeString(section.bytes)
-        section.wipe()
+        if let encryption {
+            var encrypted = try encrypt(section.bytes, encryption)
+            section.wipe()
+            file.writeString(encrypted)
+            secureZero(&encrypted)
+        } else {
+            file.writeString(section.bytes)
+            section.wipe()
+        }
 
         var base64 = Array(file.data.base64EncodedString().utf8)
         file.wipe()
@@ -260,6 +314,18 @@ public enum OpenSSHPrivateKey {
         secureZero(&base64)
         text += Array(endMarker.utf8) + [0x0A]
         return SecretBytes(consuming: &text)
+    }
+
+    private static func encrypt(_ plaintext: [UInt8], _ encryption: Encryption) throws -> [UInt8] {
+        var password = Array(encryption.passphrase.utf8)
+        defer { secureZero(&password) }
+        guard var derived = BcryptPBKDF.deriveKey(
+            password: password, salt: encryption.salt, rounds: Int(encryption.rounds), keyLength: 32 + 16)
+        else { throw OpenSSHKeyError.emptyPassphrase }
+        defer { secureZero(&derived) }
+        let key = SymmetricKey(data: derived[0..<32])
+        let nonce = try AES._CTR.Nonce(nonceBytes: Array(derived[32...]))
+        return try Array(AES._CTR.encrypt(plaintext, using: key, nonce: nonce))
     }
 
     /// Convenience: `serialize` as a `String` (a copy we cannot wipe).

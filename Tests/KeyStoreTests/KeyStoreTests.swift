@@ -73,9 +73,9 @@ actor FakeSecureEnclave: SecureEnclaveP256Backend {
         #expect(ecdsa.name == "work")
         #expect(ecdsa.fingerprint == Fixtures.ecdsaPlain.fingerprint)
 
-        let exported = try await store.exportOpenSSHPrivateKey(ed.id)
+        let exported = try await store.exportOpenSSHPrivateKey(ed.id, passphrase: "test-passphrase")
         let text = exported.withUnsafeBytes { String(decoding: $0, as: UTF8.self) }
-        let reimported = try OpenSSHPrivateKey.parse(text)
+        let reimported = try OpenSSHPrivateKey.parse(text, passphrase: "test-passphrase")
         #expect(reimported.publicKey == ed.publicKey)
         #expect(reimported.comment == ed.name)
 
@@ -98,7 +98,7 @@ actor FakeSecureEnclave: SecureEnclaveP256Backend {
         #expect(entry.publicKey.isValidSignature(blob, for: message))
         #expect(await enclave.signCount == 1)
         await #expect(throws: KeyStoreError.notExportable(entry.id)) {
-            try await store.exportOpenSSHPrivateKey(entry.id)
+            try await store.exportOpenSSHPrivateKey(entry.id, passphrase: "test-passphrase")
         }
     }
 

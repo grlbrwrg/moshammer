@@ -146,8 +146,10 @@ public protocol KeyStore: Sendable {
     func sign(_ data: Data, with id: SSHKeyID) async throws -> Data
     /// A signer bound to one key, for handing to the SSH client.
     func signer(for id: SSHKeyID) async throws -> any SSHSigner
-    /// Unencrypted OpenSSH private key file for backup. Throws `notExportable` for Secure Enclave keys.
-    func exportOpenSSHPrivateKey(_ id: SSHKeyID) async throws -> SecretBytes
+    /// The key as an OpenSSH private key file encrypted with `passphrase` (aes256-ctr,
+    /// bcrypt), named after the key. There is no unencrypted export (ADR 0030).
+    /// Throws `notExportable` for Secure Enclave keys, `OpenSSHKeyError.emptyPassphrase`.
+    func exportOpenSSHPrivateKey(_ id: SSHKeyID, passphrase: String) async throws -> SecretBytes
 }
 
 extension KeyStore {
@@ -280,11 +282,12 @@ public actor StorageBackedKeyStore: KeyStore {
         }
     }
 
-    public func exportOpenSSHPrivateKey(_ id: SSHKeyID) async throws -> SecretBytes {
+    public func exportOpenSSHPrivateKey(_ id: SSHKeyID, passphrase: String) async throws -> SecretBytes {
         let entry = try await metadata(for: id)
         guard entry.type.isExportable else { throw KeyStoreError.notExportable(id) }
+        guard !passphrase.isEmpty else { throw OpenSSHKeyError.emptyPassphrase }
         let key = try softwareKey(entry, secret: try await loadSecret(id))
-        return OpenSSHPrivateKey.serialize(key, comment: entry.name)
+        return try OpenSSHPrivateKey.serialize(key, comment: entry.name, passphrase: passphrase)
     }
 
     // MARK: Internals
@@ -369,7 +372,7 @@ public actor InMemoryKeyStore: KeyStore {
         try await base.rename(id, to: name)
     }
     public func signer(for id: SSHKeyID) async throws -> any SSHSigner { try await base.signer(for: id) }
-    public func exportOpenSSHPrivateKey(_ id: SSHKeyID) async throws -> SecretBytes {
-        try await base.exportOpenSSHPrivateKey(id)
+    public func exportOpenSSHPrivateKey(_ id: SSHKeyID, passphrase: String) async throws -> SecretBytes {
+        try await base.exportOpenSSHPrivateKey(id, passphrase: passphrase)
     }
 }

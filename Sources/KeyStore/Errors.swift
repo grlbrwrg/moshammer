@@ -25,6 +25,8 @@ public enum OpenSSHKeyError: Error, Equatable, Sendable, CustomStringConvertible
     case multipleKeys(Int)
     /// The private key does not match the public key stored next to it.
     case publicKeyMismatch
+    /// An export was asked to encrypt with an empty passphrase.
+    case emptyPassphrase
 
     public var description: String {
         switch self {
@@ -50,6 +52,8 @@ public enum OpenSSHKeyError: Error, Equatable, Sendable, CustomStringConvertible
             "The file contains \(count) keys; only single-key files are supported."
         case .publicKeyMismatch:
             "The private key does not match its public key."
+        case .emptyPassphrase:
+            "An exported key needs a passphrase."
         }
     }
 }
