@@ -1951,8 +1951,7 @@ host from being saved.
 1. 📱 Two hosts with keys. Delete the key of host A in Files › config.toml by changing its
    `ssh_key` to `gone`, or by importing a config from another iPhone. Back in the app,
    edit host B (change its name) and tap Save.
-   Expected: B is saved. Host A's problem is shown in B's editor only as a note about
-   another host, not as a reason not to save.
+   Expected: B is saved, and B's editor says nothing about host A.
 2. 📱 Open host A and tap Save without changing the key.
    Expected: "refers to key "gone", which is not in the key store" under its key; choose a
    key (or password sign-in) and it saves.
