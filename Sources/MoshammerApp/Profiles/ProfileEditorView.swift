@@ -515,8 +515,10 @@ struct ProfileEditorView: View {
             new.profiles.append(profile)
         }
 
-        let found = new.validate(knownKeyIDs: Set(app.keys.map(\.id.rawValue)))
-        var errors = found.filter { $0.severity == .error }
+        // Problems of other hosts (a key missing from this iPhone) are theirs to fix: only
+        // this host's errors and new ones elsewhere block the save.
+        var errors = app.configuration.errorsBlocking(
+            new, editedPath: profilePath, knownKeyIDs: Set(app.keys.map(\.id.rawValue)))
         if profile.id.isEmpty {
             errors.insert(ConfigIssue(.error, path: "\(profilePath).id", "must not be empty"), at: 0)
         }

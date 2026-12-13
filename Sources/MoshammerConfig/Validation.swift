@@ -8,6 +8,20 @@ extension Configuration {
         return log.issues
     }
 
+    /// The errors that keep `new` (this configuration with the part at `editedPath` changed,
+    /// e.g. `profiles[1]`) from being saved: every error in that part, and elsewhere only the
+    /// ones this configuration did not have already. A problem in another host, such as its
+    /// key missing from the key store, is that host's to fix and does not block this one.
+    public func errorsBlocking(_ new: Configuration, editedPath: String, knownKeyIDs: Set<String>?) -> [ConfigIssue] {
+        let before = Set(validate(knownKeyIDs: knownKeyIDs).filter { $0.severity == .error }.map { "\($0.path)\n\($0.message)" })
+        return new.validate(knownKeyIDs: knownKeyIDs).filter { issue in
+            guard issue.severity == .error else { return false }
+            let inEditedPart = issue.path == editedPath || issue.path.hasPrefix(editedPath + ".")
+                || issue.path.hasPrefix(editedPath + "[")
+            return inEditedPart || !before.contains("\(issue.path)\n\(issue.message)")
+        }
+    }
+
     static let idRule = "use letters, digits, - and _ only"
 
     static func isValidID(_ id: String) -> Bool {
