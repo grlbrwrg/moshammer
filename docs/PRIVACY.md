@@ -20,6 +20,9 @@ Terminal content is shown and then gone: it is not written to disk or to any log
 - **Your terminal sessions** go to the hosts you connect to, encrypted by SSH or Mosh.
 - **Config sync** (off unless you turn it on) copies `config.toml` to and from a file on a
   host you choose, over SSH.
+- **A private key you export** (Settings › Keys, a key, Export private key…) goes where you
+  send it with the share sheet, as a file encrypted with a passphrase you choose. Nothing
+  leaves without that step; Secure Enclave keys cannot be exported at all.
 - **The clipboard.** A remote program can ask to put text on the clipboard; you are asked,
   per host. Remote programs can never read your clipboard.
 - **Walking mode** (off unless you turn it on) reads what Claude Code says on your hosts
@@ -63,4 +66,4 @@ Data on your hosts (your sessions, a synced config file) is yours to delete ther
 Questions about privacy: open an issue in the project's repository,
 https://github.com/grlbrwrg/moshammer/issues.
 
-Last updated: 2026-12-12.
+Last updated: 2026-12-13.

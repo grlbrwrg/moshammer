@@ -83,6 +83,19 @@ final class AppLockController: ObservableObject {
         return body()
     }
 
+    /// Asks for Face ID or the passcode for one action (exporting a private key), with the
+    /// cover kept away while the system prompt is up. `true` also when the device has no
+    /// passcode: then nothing can confirm the owner, as for the app lock.
+    static func confirmOwner(reason: String) async -> Bool {
+        guard DeviceAuthentication.isAvailable() else { return true }
+        current?.machine.systemPromptExpected(true)
+        let success = await DeviceAuthentication.authenticate(reason: reason)
+        if let lock = current, UIApplication.shared.applicationState == .active {
+            lock.machine.systemPromptExpected(false)
+        }
+        return success
+    }
+
     /// The Unlock button.
     func unlock() {
         run(machine.unlockRequested())

@@ -23,13 +23,19 @@ struct ExportFile: Identifiable {
     /// file cannot be written. The folder is emptied first, so exports do not pile up.
     static func make(_ item: ExportItem, from configuration: Configuration) -> ExportFile? {
         guard let text = item.text(in: configuration) else { return nil }
+        return make(Data(text.utf8), named: item.fileName)
+    }
+
+    /// Writes `data` to `tmp/export/<name>` (an encrypted private key, too), readable only
+    /// while the iPhone is unlocked; `nil` when it cannot be written.
+    static func make(_ data: Data, named name: String) -> ExportFile? {
         let files = FileManager.default
         let folder = Self.folder
         try? files.removeItem(at: folder)
         do {
             try files.createDirectory(at: folder, withIntermediateDirectories: true)
-            let url = folder.appending(path: item.fileName)
-            try Data(text.utf8).write(to: url, options: .atomic)
+            let url = folder.appending(path: name)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
             return ExportFile(url: url)
         } catch {
             return nil

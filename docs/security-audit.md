@@ -66,7 +66,7 @@ Everything in the app that opens a connection or hands a URL to the system:
 | Speech model download from Apple | `AssetInventory` in `Voice/VoiceRecognizer.swift`. Done by iOS, started only after the "Download the … speech model?" question (ADR 0012) | The user asks for dictation in a language without a model |
 | Tapped link in `SFSafariViewController` or the browser/Mail | `TerminalViewController+Presentations.swift`, after `LinkOpenPolicy` (http, https, mailto only) | The user taps a link, per `app.link_open_mode` |
 | Settings and Files deep links | `UIApplication.open` in `SettingsView.swift`, `TerminalViewController+Voice.swift` | The user taps the button |
-| Share sheet | `ExportSupport.swift`, `KeysView.swift` (public key) | The user shares |
+| Share sheet | `ExportSupport.swift`, `KeysView.swift` (public key), `KeyExportView.swift` (encrypted private key, section 13) | The user shares |
 | `NWPathMonitor` | `SessionTransports.swift` | Always; observes, sends nothing |
 | SSH exec to the config sync host (ADR 0017) | `SessionKit/ConfigSync/ConfigSyncRemote.swift`, started by `Config/ConfigSyncController.swift` | Only with Config sync switched on (off by default): at launch and on return to the foreground (at most every 5 minutes), after a save, and on "Check now" |
 | SSH exec to the hosts of a walk (ADR 0023, added 2026-11-29) | `SessionKit/Walking/SSHWalkingHost.swift`, opened by `Walking/WalkingSetup.swift` | Only with walking mode switched on (off by default): from the walk's start screen until the walk ends or the screen is left. Section 12 |
@@ -112,7 +112,7 @@ per-use biometric check (ADR 0003: the app lock is the gate).
 | `config.toml`, `config.toml.bak` | Documents (visible in Files, by design) | Hosts, user names, key ids, key bars, themes. No secrets | iOS default (until first unlock); in device backups |
 | `known_hosts.json` | Application Support | Host names, ports, public host keys, first-seen dates | `completeUntilFirstUserAuthentication`, set explicitly at launch (`AppModel.protectSupportFiles`); in backups (wanted: losing it would turn every host back into trust-on-first-use) |
 | `sessions.json` | Application Support | Section 2 | Same. Not the stricter "complete" class: it is written on the way to the background, which can be after the device locked |
-| `tmp/export/*.toml` | tmp | An export | Removed after sharing and at launch (F5); tmp is not backed up |
+| `tmp/export/*.toml`, `tmp/export/id_*` | tmp | An export; an exported private key, encrypted (section 13) | Removed after sharing and at launch (F5); tmp is not backed up; the key file with complete file protection |
 | `UserDefaults` | Preferences | One flag (`m2.spikeMigrated`) | — |
 
 ### Pasteboard
@@ -144,8 +144,8 @@ per-use biometric check (ADR 0003: the app lock is the gate).
   running dictation is stopped when the cover goes up. The system keyboard is not the app's
   window; with the review field focused its suggestion bar may hold dictated words. Whether
   iOS includes it in the snapshot must be seen on the device (MANUAL_TESTS M10, step 9).
-- **Secure entry.** The login password (`PasswordPromptView`) and the key passphrase
-  (`KeyImportView`) are `SecureField`s. An imported private key is never displayed, only
+- **Secure entry.** The login password (`PasswordPromptView`), the key passphrase
+  (`KeyImportView`) and the export passphrase (`KeyExportView`) are `SecureField`s. An imported private key is never displayed, only
   "OpenSSH key, passphrase protected". Public keys and fingerprints are shown, as intended.
   The password field of the Zellij picker: checked, `SecureField`.
 - **Usage strings** (`Support/Info.plist`): microphone, speech recognition, Face ID and local
@@ -441,3 +441,30 @@ Left as it is:
 | Low | F12 goes by the status the host reports once a second: a message sent within about a second of a question appearing is still typed. | The status file is the only source; the gap is as long as the polling. |
 | Info | The follower picks lines by the text `"type":"assistant"`, so a line of another kind that quotes it is sent to the phone too. | It is dropped there: only entries whose own type is `assistant` are used. |
 | Info | The files the follower reads are not a documented interface of Claude Code (ADR 0024). | A changed layout breaks walking mode, not a security rule: an unknown status counts as working, so the microphone stays closed. |
+
+## 13. Private key export (ADR 0030, added 2026-12-13)
+
+Key detail › Export private key… writes a Keychain key (Ed25519, imported P-256) as an
+OpenSSH private key file and hands it to the share sheet. Checked:
+
+- **Only encrypted.** `KeyStore.exportOpenSSHPrivateKey(_:passphrase:)` is the only export
+  and refuses an empty passphrase; the screen asks for one twice, at least 8 characters.
+  aes256-ctr with bcrypt (random 16-byte salt, 64 rounds), as ssh-keygen writes it; tests
+  compare a fixture byte for byte with ssh-keygen's file and let ssh-keygen open an export.
+  The unencrypted `OpenSSHPrivateKey.serialize(_:comment:)` is used by tests only.
+- **The owner first.** Face ID or the passcode (`AppLockController.confirmOwner`) before
+  the screen opens, also with the app lock off; without a device passcode nothing is asked
+  (the same rule as the app lock). The cover stays away while that prompt is up.
+- **Secure Enclave keys** cannot be exported: `notExportable`, and no button.
+- **No trace.** The key and the file are never shown, logged or put on the pasteboard. The
+  file is written to `tmp/export` with `.completeFileProtection` and removed when the share
+  sheet closes and at launch. The decrypted key bytes are wiped after encryption
+  (`SecretBytes`, `secureZero`); the passphrase is a Swift string and cannot be.
+
+Left as it is:
+
+| Severity | Item | Why |
+|---|---|---|
+| Low | A weak passphrase can be guessed offline by whoever gets the file. | bcrypt with 64 rounds slows it; the screen asks for a long one. A strength meter would guess at what is strong. |
+| Info | Where the file goes after the share sheet (iCloud Drive, mail, AirDrop) is up to the user. | That is the purpose; the file is encrypted wherever it lands. |
+

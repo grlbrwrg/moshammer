@@ -66,7 +66,7 @@ struct KeysView: View {
                 }
             } footer: {
                 Text(
-                    "Private keys stay in this iPhone's Keychain (usable only while it is unlocked, never synced or backed up to another device). Secure Enclave keys cannot leave the chip at all."
+                    "Private keys stay in this iPhone's Keychain (usable only while it is unlocked, never synced or backed up to another device), unless you export one yourself, protected by a passphrase. Secure Enclave keys cannot leave the chip at all."
                 )
             }
             Section {
@@ -139,6 +139,7 @@ struct KeyDetailView: View {
     @State private var renaming = false
     @State private var newName = ""
     @State private var confirmDelete = false
+    @State private var exporting = false
 
     var body: some View {
         if let key = app.keys.first(where: { $0.id == keyID }) {
@@ -189,17 +190,27 @@ struct KeyDetailView: View {
                 }
             }
             Section {
+                if key.type.isExportable {
+                    Button("Export private key…") { confirmExport(key) }
+                }
+            } header: {
+                Text("Private key")
+            } footer: {
+                Text(
+                    key.type.isExportable
+                        ? "Exports a copy as an OpenSSH key file protected by a passphrase, for a backup or another device. Asks for Face ID or the passcode first. Usually a better way to reach a server from a second device is a key of its own there."
+                        : "The private key is bound to this iPhone's Secure Enclave and can never be exported. On another device, make a key there and add its public key to the server as well.")
+            }
+            Section {
                 Button("Rename…") {
                     newName = key.name
                     renaming = true
                 }
                 Button("Delete key…", role: .destructive) { confirmDelete = true }
-            } footer: {
-                Text(
-                    key.type.isExportable
-                        ? "The private key cannot be exported from the app in this version."
-                        : "The private key is bound to this iPhone's Secure Enclave and can never be exported.")
             }
+        }
+        .sheet(isPresented: $exporting) {
+            KeyExportView(app: app, key: key)
         }
         .navigationTitle(key.name)
         .navigationBarTitleDisplayMode(.inline)
@@ -224,6 +235,14 @@ struct KeyDetailView: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(deleteWarning(users.map(\.name)))
+        }
+    }
+
+    private func confirmExport(_ key: SSHKeyMetadata) {
+        Task {
+            if await AppLockController.confirmOwner(reason: "Export the private key “\(key.name)”") {
+                exporting = true
+            }
         }
     }
 

@@ -29,7 +29,8 @@ and the like) inside Zellij from a phone.
   0.44 or newer and Claude Code on a Linux host. It is new and still being tried out on
   walks.
 - **Keys stay on the phone.** Ed25519 keys in the Keychain or P-256 keys in the Secure Enclave, optional app
-  lock with Face ID, host keys trusted on first use with a hard stop on a mismatch.
+  lock with Face ID, host keys trusted on first use with a hard stop on a mismatch. A
+  Keychain key leaves only when you export it, as an OpenSSH file protected by a passphrase.
 - **One config file.** Everything is TOML (`config.toml`, visible in the Files app). The
   settings screens read and write the same file, and it can be synced with a file on a host.
 - **Nothing phones home.** No analytics, no accounts, no network calls other than your own

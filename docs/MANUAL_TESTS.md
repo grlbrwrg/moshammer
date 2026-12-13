@@ -1904,3 +1904,41 @@ app offers the config backup first; that is expected. The `Docker` test host for
 the largest text size, in light and dark mode.
 Not verifiable on Linux: the screens. `[new_hosts]`, the setups, "Add host"'s defaults and
 the fresh-install config are tested (`swift test --filter NewHostsTests`).
+
+## Export a private key (ADR 0030)
+
+Any build from 2026-12-13 on. One Ed25519 key in the app (generate one: Settings › Keys ›
+Generate Ed25519 key), and a computer with `ssh-keygen` for step 5.
+
+1. 📱 **The button.** Settings › Keys › the Ed25519 key.
+   Expected: a section "Private key" with **Export private key…** and a footer that it is
+   protected by a passphrase and asks for Face ID first. On a Secure Enclave key there is no
+   button; the footer says it can never be exported.
+2. 📱 **The owner first.** Tap **Export private key…**.
+   Expected: Face ID (or the passcode) with "Export the private key “…”", also with the app
+   lock off. The app's cover does not flash behind it. Cancel it: nothing opens. Tap again
+   and confirm: the sheet "Export private key" opens with the cursor in the first field.
+3. 📱 **The passphrase.** Type `short`, move to the second field.
+   Expected: "At least 8 characters." in orange, **Export** greyed out. Type a passphrase of
+   8 or more characters twice, once with a typo in the second: "The two entries differ."
+   Correct it: Export is enabled. The fields show dots, no suggestions above the keyboard.
+4. 📱 **The file.** Tap **Export**.
+   Expected: after about half a second the share sheet with one file named
+   `id_ed25519_<key name>`. Choose **Save to Files** and save it, for example to iCloud
+   Drive. The share sheet and the export sheet close; you are back on the key.
+5. **On a computer.** Copy the file over (AirDrop or iCloud Drive), then
+   `chmod 600 id_ed25519_<name>; ssh-keygen -y -f id_ed25519_<name>`.
+   Expected: it asks for the passphrase and prints the same public key line as the key's
+   screen in the app (the comment is the key's name). A wrong passphrase: "incorrect
+   passphrase supplied to decrypt private key".
+6. 📱 **Back into the app.** Delete the key in the app (or use another device), then
+   Settings › Keys › Import OpenSSH private key… › choose the saved file, enter the
+   passphrase.
+   Expected: the key is back with the same fingerprint.
+7. 📱 **Nothing left behind.** Files › On My iPhone › Moshammer.
+   Expected: no `id_*` file there (the export lives in the app's temporary folder and is
+   removed when the share sheet closes).
+
+**Report back:** ✅/❌ per step; how long step 4 took.
+Not verifiable on Linux: the screens and Face ID. The file format is tested against
+ssh-keygen's own files and opened by ssh-keygen (`swift test --filter KeyExportTests`).
