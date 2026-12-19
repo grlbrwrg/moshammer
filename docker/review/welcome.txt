@@ -1,0 +1,8 @@
+
+  Moshammer review host
+  ---------------------
+  You are logged in over SSH (or Mosh). Things to try:
+    zellij            start a Zellij session (Ctrl+q quits)
+    top               a full-screen program
+    ls --color /etc   coloured output
+

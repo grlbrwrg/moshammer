@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keep mosh-server inside the UDP ports the container publishes (60001-60010),
+# so reviewers need not set a port range in the app.
+if [ "$1" = new ]; then
+    shift
+    for a in "$@"; do case "$a" in -p|-p*) exec /usr/bin/mosh-server new "$@";; esac; done
+    exec /usr/bin/mosh-server new -p 60001:60010 "$@"
+fi
+exec /usr/bin/mosh-server "$@"

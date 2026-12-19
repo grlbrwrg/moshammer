@@ -1,0 +1,21 @@
+# Moshammer App Review host. See docker/review/README.md.
+#   docker compose -f docker/review/compose.yml up -d --build
+name: moshammer-review
+
+services:
+  review:
+    build: .
+    image: moshammer-review:local
+    container_name: moshammer-review
+    hostname: moshammer-review
+    restart: unless-stopped
+    ports:
+      - "2222:22/tcp"
+      - "60001-60010:60001-60010/udp"
+    volumes:
+      - ./password:/run/secrets/review_password:ro
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    pids_limit: 256
+    cpus: 1.0
