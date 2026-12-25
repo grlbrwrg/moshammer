@@ -39,7 +39,7 @@ and the like) inside Zellij from a phone.
 ## Getting it
 
 Moshammer is on the App Store:
-[**Download on the App Store**](https://apps.apple.com/de/app/moshammer/id6845229638?l=en-GB).
+[**Download on the App Store**](https://apps.apple.com/app/moshammer/id6845229638).
 
 It can also be built and installed from source; see [`CONTRIBUTING.md`](CONTRIBUTING.md).
 
