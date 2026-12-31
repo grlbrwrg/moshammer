@@ -15,11 +15,11 @@ public enum ClaudeStatus: String, Equatable, Sendable {
 /// The screen cannot be the source: Claude Code draws full-screen, so a reply longer than
 /// the pane is never on screen as a whole and is not in Zellij's scrollback either.
 ///
-/// Checked against **Claude Code 2.1.325** on Linux. These files are not a documented
+/// Checked against **Claude Code 2.1.325** and **2.1.358** on Linux. These files are not a documented
 /// interface:
 /// - `~/.claude/sessions/<pid>.json`, one line per running Claude Code: `sessionId`,
-///   `status` (`busy`, `idle`, `waiting`), rewritten when either changes (`/clear` and
-///   `/resume` change the session id).
+///   `status` (`busy`, `idle`, `waiting`, `shell`), rewritten when either changes (`/clear`
+///   and `/resume` change the session id; the former ones are listed in `formerNames`).
 /// - `~/.claude/projects/<directory>/<sessionId>.jsonl`, the conversation: one JSON
 ///   object per line, appended as each part of a reply is complete.
 /// - `/proc/<pid>/environ` has `ZELLIJ_SESSION_NAME` and `ZELLIJ_PANE_ID` (the `4` of
@@ -85,6 +85,9 @@ public enum ClaudeSessionCommands {
     /// - `S <n> <status>`: the status, when it changes (and once at the start).
     /// - `X <n>`: no Claude Code in the pane (any more).
     ///
+    /// The session id is the first in the file: the conversations the process had before
+    /// (`formerNames`) follow with ids of their own.
+    ///
     /// Lines of the conversation come before the status of the same round, so "idle"
     /// follows the words it ends.
     static func followScript(session: String, panes: [String]) -> String {
@@ -96,8 +99,8 @@ public enum ClaudeSessionCommands {
         let list = numbers.map(String.init).joined(separator: " ")
         let body = """
             case " $P " in *" $p "*) ;; *) continue;; esac
-            sid=$(printf '%s\\n' "$j" | sed -n 's/.*"sessionId":"\\([0-9a-f-]*\\)".*/\\1/p' | head -n 1)
-            [ -n "$sid" ] || continue
+            sid=${j#*'"sessionId":"'}; sid=${sid%%'"'*}
+            case $sid in ''|*[!0-9a-f-]*) continue;; esac
             eval "seen_$p=$n; osid=\\${sid_$p-}; file=\\${file_$p-}; off=\\${off_$p-0}; ost=\\${st_$p-}; fresh=\\${fresh_$p-0}"
             if [ "$sid" != "$osid" ] || [ -z "$file" ]; then
             file=$(ls "$HOME"/.claude/projects/*/"$sid".jsonl 2>/dev/null | head -n 1)
@@ -161,6 +164,8 @@ public enum ClaudeFollowEvent: Equatable, Sendable {
             // A status this version does not know counts as working: the walk then waits
             // rather than opening the microphone into the agent's words.
             let word = parts.count > 2 ? String(parts[2]) : ""
+            // The turn is over; a command the agent started in the background still runs.
+            if word == "shell" { return .status(pane: pane, .idle) }
             return .status(pane: pane, ClaudeStatus(rawValue: word) ?? .busy)
         case "T":
             guard parts.count > 2, let text = spokenText(inEntry: parts[2]), !text.isEmpty else { return nil }

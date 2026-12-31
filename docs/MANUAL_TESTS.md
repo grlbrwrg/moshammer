@@ -1697,6 +1697,12 @@ wired headset). Sample login in the steps: `alice@192.0.2.10`.
     turn without words: "… finished." about 2 s after it ended.
 23a. 📱 In an agent's pane run `/clear`, then give it a message by voice.
     Expected: the answer is read (the agent's new conversation is followed).
+    Then end the walk, start a new one with the same pane and give it another message.
+    Expected: that answer is read too, not just "… finished.".
+23aa. 📱 Ask an agent by voice to start "sleep 120" in the background and tell you when it
+    has started.
+    Expected: the answer is read and the microphone opens; the app does not wait for the
+    command to end.
 
 23b. 📱 On the walking screen tap "Copy log" and paste it into a note.
     Expected: one line per event with seconds since the start: the audio route, "button",

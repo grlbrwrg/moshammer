@@ -71,6 +71,12 @@ over keeping the markers.
   The script is tested on Linux against a directory laid out like Claude Code's
   (`ClaudeFollowScriptTests`) and against real Zellij (`WalkingInteropTests`); the layout
   itself was checked by hand against 2.1.325.
+  - 2026-12-31, 2.1.358: after `/clear` the session file also lists the former conversations
+    (`formerNames`), each with a `sessionId`. The script took the last id in the file and
+    followed an old conversation: the status arrived, the words did not ("… finished." after
+    every reply). It takes the first now. A new status `shell` (the turn is over, a command
+    still runs in the background) counts as `idle`; as an unknown status it counted as
+    working, and the end of the turn was never announced.
 - The follower reads conversation files that also hold tool results and whatever the user
   pasted. Only lines of the agent are sent to the phone, and of those only the reply text is
   used; a line with a tool call (which can carry a file's content) still travels over the SSH

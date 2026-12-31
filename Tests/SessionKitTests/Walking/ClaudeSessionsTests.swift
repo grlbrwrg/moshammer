@@ -31,6 +31,8 @@ import Testing
     @Test func statusAndGone() {
         #expect(ClaudeFollowEvent.parse(line: "S 12 idle") == .status(pane: "terminal_12", .idle))
         #expect(ClaudeFollowEvent.parse(line: "S 12 waiting") == .status(pane: "terminal_12", .waiting))
+        // The turn is over; a command the agent started in the background still runs.
+        #expect(ClaudeFollowEvent.parse(line: "S 12 shell") == .status(pane: "terminal_12", .idle))
         // Unknown, or missing in an older Claude Code: not "finished".
         #expect(ClaudeFollowEvent.parse(line: "S 12 compacting") == .status(pane: "terminal_12", .busy))
         #expect(ClaudeFollowEvent.parse(line: "S 12 ") == .status(pane: "terminal_12", .busy))
@@ -189,6 +191,26 @@ import Testing
         #expect(await host.lines(9).last == "S 4 idle")
         try? await Task.sleep(for: .milliseconds(1200))
         #expect(host.lines.count == 9)
+    }
+
+    /// Claude Code 2.1.358 lists the conversations a process had before (`/clear`) after
+    /// the current one, each with a `sessionId` of its own.
+    @Test func followsTheCurrentConversationNotAFormerOne() async throws {
+        let host = try Host()
+        defer { host.stop() }
+        let pid = try host.inPane(session: "work", pane: 3)
+        try host.append(said("Old.") + "\n", to: Self.first)
+        try host.append(said("Before the walk.") + "\n", to: Self.second)
+        let record = #"{"pid":\#(pid),"sessionId":"\#(Self.second)","cwd":"/work","status":"idle","#
+            + #""formerNames":[{"name":"a","until":1,"sessionId":"\#(Self.first)"}],"promptedAt":1}"#
+        try Data(record.utf8).write(
+            to: host.home.appendingPathComponent(".claude/sessions/\(pid).json"), options: .atomic)
+
+        try host.run(ClaudeSessionCommands.followScript(session: "work", panes: ["terminal_3"]))
+        #expect(await host.lines(1) == ["S 3 idle"])
+        try host.append(said("Not this.") + "\n", to: Self.first)
+        try host.append(said("This.") + "\n", to: Self.second)
+        #expect(await host.lines(2).last == "T 3 " + said("This."))
     }
 
     @Test func discoverNamesThePanesWithAClaudeCode() async throws {
